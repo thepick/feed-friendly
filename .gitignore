@@ -1,0 +1,9 @@
+dist/
+__pycache__/
+*.pyc
+*.xpi
+*.zip
+*.log
+Feed-Friendly-*.json
+*.sqlite*
+.env*

@@ -1,0 +1,120 @@
+@media (min-width: 768px) {
+    :root {
+        --ffr-gap: 2rem;
+    }
+}
+
+@media (min-width: 1200px) {
+    :root {
+        --ffr-gap: 3rem;
+        --ffr-left-sidebar: 32px;
+    }
+    
+    .flex-nav-expanded {
+        --ffr-left-sidebar: 272px
+    }
+}
+
+@media (min-width: 960px) {
+    :root:not(.ffr-auto-hide-r-sidebar, .ffr-feed-page.ffr-auto-hide-r-sidebar-feed-pages) {
+        --ffr-right-sidebar: 316px;
+        --ffr-right-sidebar-gap: 1.5rem;
+        --ffr-minmax: minmax(0, 1fr) minmax(0, var(--ffr-right-sidebar));
+    }
+}
+
+[class*="minmax\(0\2c 316px"] {
+    grid-template-columns: var(--ffr-minmax, minmax(0, 1fr)) !important;
+}
+
+:root .subgrid-container.ffr-feed-container {
+    width: calc(100vw - var(--flex-nav-width, 0px)) !important;
+    max-width: calc((var(--ffr-columns)*var(--ffr-max-column-width)) + var(--ffr-right-sidebar, 0px) + var(--ffr-right-sidebar-gap, 0px) + var(--ffr-gap, 0px)) !important;
+    transition: initial !important;
+}
+
+:root .subgrid-container:not(.ffr-feed-container) {
+    width: calc(100vw - var(--flex-nav-width, 0px)) !important;
+    max-width: calc((1*var(--ffr-max-cont-width)) + var(--ffr-right-sidebar, 0px) + var(--ffr-right-sidebar-gap, 0px) + var(--ffr-gap, 0px)) !important;
+    transition: initial !important;
+}
+
+:root.ffr-auto-hide-r-sidebar-feed-pages .ffr-feed-container {
+    --ffr-right-sidebar: 0px;
+    --ffr-right-sidebar-gap: 0px;
+    --ffr-minmax: minmax(0, 1fr);
+}
+
+:root:is(.ffr-auto-hide-r-sidebar, .ffr-feed-page.ffr-auto-hide-r-sidebar-feed-pages) #right-sidebar-container,
+:root.ffr-auto-hide-r-sidebar-feed-pages .ffr-feed-container #right-sidebar-container {
+    position: fixed;
+    height: 100vh;
+    top: 0;
+    right: 0;
+    max-height: initial;
+    overflow-y: auto;
+    overflow-x: hidden;
+    z-index: 999;
+    padding-left: 1.5rem;
+    transform: translateX(calc(100% - 1.5rem));
+    transition: transform 0.3s ease;
+    scrollbar-width: thin;
+}
+
+:root:is(.ffr-auto-hide-r-sidebar, .ffr-feed-page.ffr-auto-hide-r-sidebar-feed-pages) #right-sidebar-container:is(:hover,:focus-within),
+:root.ffr-auto-hide-r-sidebar-feed-pages .ffr-feed-container #right-sidebar-container:is(:hover,:focus-within) {
+    transform: translateX(0);
+}
+
+:root:is(.ffr-auto-hide-r-sidebar, .ffr-feed-page.ffr-auto-hide-r-sidebar-feed-pages) #right-sidebar-container .legal-links,
+:root.ffr-auto-hide-r-sidebar-feed-pages .ffr-feed-container #right-sidebar-container .legal-links,
+shreddit-feed.nd\:visible:not(:defined) [slot='loader'] {
+    display: none !important;
+}
+
+.flex-grid--main-container-card,
+.main-container {
+    max-width: initial !important;
+}
+
+shreddit-feed.nd\:visible:not(:defined) {
+    display: block !important;
+}
+
+article.ffr-card + hr {
+    border-color: transparent;
+}
+
+/* Tries to fix the grid acting weird when scrolling up (does not appear to happen in subreddits) */
+shreddit-feed.ffr-list:not(.ffr-has-batch) .virtualized-placeholder {
+    position: absolute;
+}
+
+/* Moving a card or resizing the feed should not restyle its descendants.
+   Column width stays inherited from the document root. */
+@property --ffr-height { syntax: "*"; inherits: false; }
+@property --ffr-min { syntax: "*"; inherits: false; }
+@property --ffr-x { syntax: "*"; inherits: false; }
+@property --ffr-y { syntax: "*"; inherits: false; }
+@property --ffr-reserve { syntax: "*"; inherits: false; }
+
+.ffr-list {position:relative!important;height:var(--ffr-height)!important;overflow-anchor:none}
+.ffr-list article.ffr-checking {display:none!important}
+.ffr-list > .virtualized-placeholder.ffr-group-space {width:100%!important;pointer-events:none}
+/* Use the column width on the first layout of new posts. Keep an explicit
+   zero width intact so the grid can still reject collapsed placeholders. */
+:where(:is(shreddit-feed.ffr-list, shreddit-feed.ffr-list > :is(div,section))
+> article:not(.ffr-card,.ff-filtered,[hidden],.virtualized-placeholder):has(shreddit-post)) {
+    /* Let site-specific caps win and stay in flow until placement. */
+    max-width: var(--ffr-post-width);
+    box-sizing: border-box;
+}
+.ffr-card {position:absolute!important;width:var(--ffr-post-width)!important;left:var(--ffr-x)!important;top:var(--ffr-y)!important;box-sizing:border-box!important}
+.ffr-batch {min-height:var(--ffr-min)!important}
+.ffr-list > faceplate-partial.ffr-card[slot="load-after"]{width:100%!important;min-height:1px}
+@media screen {
+    article:is(.ffr-card,.ffr-restoring)[style*="--ffr-reserve:"]:not(:focus-within,.virtualized-placeholder,:has(video,audio,iframe,[open],[contenteditable="true"])) {
+        content-visibility: auto;
+        contain-intrinsic-block-size: auto var(--ffr-reserve);
+    }
+}

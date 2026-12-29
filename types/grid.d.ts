@@ -1,0 +1,20 @@
+// Build-time CSS and the route helper supplied by the content script bundle.
+declare const redditCSS: string
+declare function siteFor(hostname: string, path: string): string | null
+
+interface RedditGridSettings {
+    maxNumOfColumns: number
+    minColumnWidth: number
+    maxColumnWidth: number
+    maxContWidth: number
+    autoHideRSidebar?: boolean
+    autoHideRSidebarFeedPages?: boolean
+}
+interface RedditGridSlot {
+    node: HTMLElement
+    parent: HTMLElement
+    id: string
+    height: number
+    contentHeight?: number
+    column: number | null
+}

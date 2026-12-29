@@ -1,0 +1,38 @@
+/* Zen measures the popup before it assigns a viewport. Give it an intrinsic width. */
+html,body{width:326px;min-width:326px}
+header.brand{font-size:18px;background:var(--rail);color:white;padding:17px 20px}
+main,footer{padding:12px 20px}
+h1{font-size:21px;letter-spacing:-.5px}
+p{margin-top:4px}
+#tools,footer{display:grid;gap:8px}
+#tools{margin-top:11px}
+button{width:100%}
+#columns{margin-top:8px}
+#history{justify-content:space-between}
+#count{color:var(--accent);font-variant-numeric:tabular-nums}
+details{margin:14px 0 -10px;color:var(--muted)}
+small{font-size:13px;line-height:1.38;display:block;white-space:pre-line;margin-bottom:12px}
+footer{border-top:1px solid var(--line);background:var(--soft)}
+.choices{display:grid;grid-template-columns:1fr 86px;gap:9px;margin-bottom:10px}
+.choices label{font-size:13px;font-weight:600;min-width:0}
+.choices select{display:block;width:100%;margin-top:4px;padding:7px;font-size:14px;font-weight:400}
+#result:not(:empty){margin:8px 0 12px}
+#result:empty{display:none}
+details+details{margin-top:10px}
+summary{padding-block:10px}
+details[open]>summary{margin-bottom:4px}
+#recording{margin-left:auto;color:var(--accent);font-size:13px}
+.record{display:flex;gap:10px;align-items:center;font-weight:600;color:var(--ink);min-height:36px}
+#record{appearance:none;width:36px;height:21px;border-radius:16px;padding:2px;margin:0;cursor:pointer;background:var(--muted);border-color:transparent}
+#record:checked{background:var(--accent)}
+#record::before{content:"";display:block;width:15px;height:15px;border-radius:50%;background:var(--on)}
+#record:checked::before{margin-left:auto}
+@media(forced-colors:active){#record{appearance:auto}#record::before{display:none}}
+#logCount{color:var(--ink);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+#finding:empty,#logResult:empty{display:none}
+#logResult:not(:empty){margin:6px 0}
+.logActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+#clearLog{border:none;background:transparent;min-height:32px;margin:3px 0;color:var(--accent)}
+#report{padding-top:8px;border-top:1px solid var(--line)}
+body:has(#diagnostics[open]) :is(#tools,#columns,#export,#state,footer){display:none}
+body:has(#diagnostics[open]) #diagnostics{margin:6px 0 0}

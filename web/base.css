@@ -1,0 +1,23 @@
+:root{color-scheme:light dark;--paper:#fff;--ink:#182e33;--muted:#53666b;--line:#c9d5d5;--line2:#a1b5b6;--soft:#f3f7f6;--accent:#096b5b;--wash:#ddf3eb;--error:#ac3027;--on:#fff;--rail:#122e34;--font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--paper:#172427;--ink:#eff6f4;--muted:#b4c7c8;--line:#41575b;--line2:#71898b;--soft:#203237;--accent:#89e4c8;--wash:#234b45;--error:#ffb7ac;--on:#0c3530;--rail:#0f2025}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,h1,h2,p{margin:0}
+body{font:var(--font);color:var(--ink);background:var(--paper)}
+button,input,select,textarea{font:inherit;color:inherit;min-width:0;border:1px solid var(--line2);border-radius:7px;background:var(--paper);padding:8px 12px}
+button,summary{font-weight:600;cursor:pointer;font-size:14px}
+button{min-height:38px;display:inline-flex;justify-content:center;align-items:center;gap:10px;line-height:1.3}
+button:hover:enabled{background:var(--soft);border-color:var(--accent);color:var(--accent)}
+button:disabled{cursor:default;color:var(--muted);background:var(--soft);border-color:var(--line)}
+button.primary:enabled{background:var(--accent);color:var(--on);border-color:transparent}
+button.primary:enabled:hover{filter:brightness(1.1)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.brand{display:flex;align-items:center;gap:11px;font-size:20px;font-weight:700;letter-spacing:-.55px}
+svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.hint,small,#status{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.error,#status.error{color:var(--error)}
+details{border-top:1px solid var(--line)}
+summary{padding:14px 2px;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px}
+summary::after{content:"";display:block;width:7px;height:7px;transform:rotate(45deg);border:solid currentColor;border-width:0 1.6px 1.6px 0;margin:0 6px 4px 0}
+details[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
+summary:hover{color:var(--accent)}

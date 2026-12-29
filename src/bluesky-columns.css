@@ -1,0 +1,38 @@
+    /* Row placement and list height are consumed only on their owners. */
+    @property --ffb-x { syntax: "*"; inherits: false; }
+    @property --ffb-y { syntax: "*"; inherits: false; }
+    @property --ffb-width { syntax: "*"; inherits: false; }
+    @property --ffb-height { syntax: "*"; inherits: false; }
+    .ffb-empty {display:none!important}
+    @media (min-width: 800px) {
+        .ffb-active .ffb-center {
+            width: var(--ffb-content-width) !important;
+            max-width: var(--ffb-content-width) !important;
+            margin-left: var(--ffb-content-left) !important;
+            margin-right: 0 !important;
+            transform: none !important;
+            box-sizing: border-box !important;
+        }
+        .ffb-active .ffb-left-nav { left: 0 !important; transform: none !important; }
+        .ffb-active .ffb-center > [role="tablist"] { width: 100% !important; max-width: none !important; }
+        .ffb-active .ffb-right-nav { left: auto !important; right: 0 !important; transform: none !important; }
+        .ffb-active .ffb-center-border { display: none !important; }
+        .ffb-active.ffb-hide-right .ffb-right-nav {
+            transform: translateX(calc(100% - 24px)) !important;
+            background: var(--ffb-background, Canvas);
+            z-index: 100;
+            overflow-y: auto !important;
+        }
+        .ffb-active.ffb-hide-right .ffb-right-nav:is(:hover, :focus-within) { transform: none !important; }
+        .ffb-list { position: relative !important; display: block !important; height: var(--ffb-height) !important; min-height: 0 !important; }
+        .ffb-item {
+            position: absolute !important; left: var(--ffb-x) !important; top: var(--ffb-y) !important;
+            width: var(--ffb-width) !important; min-width: 0 !important; max-width: none !important;
+            box-sizing: border-box !important;
+        }
+        /* Single images and video players share a ratio box inside a full-width row. */
+        .ffb-list > .ffb-item [data-testid="contentHider-post"]
+            [style*="flex-direction: row"] > [style*="aspect-ratio"]:only-child:has(img, video, figure) {
+            margin-inline: auto !important;
+        }
+    }

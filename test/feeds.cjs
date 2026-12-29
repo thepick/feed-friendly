@@ -1,0 +1,8 @@
+module.exports=function fixture(site){
+ if(site==='inoreader')return '<!doctype html><meta charset="utf-8"><body id="synthetic"><div id="reader_pane"></div></body>';
+ const contents=['Weather report','Weather for science class','Local elections','Cycling the river path','An owl in the garden','A neighborhood library','Planting seeds','Evening light','At the beach','A book review'];
+ const cards=contents.map((title,i)=>site==='reddit'?'<article id="p'+i+'"><shreddit-post id="t3_item'+i+'" author="Writer'+i+'" subreddit-prefixed-name="r/Books"><a href="/r/Books/comments/abc" slot="title">'+title+'</a><div slot="text-body">A story from our community</div></shreddit-post></article>':
+ site==='old'?'<div class="thing link" id="p'+i+'" data-author="writer'+i+'" data-subreddit="Books"><div class="entry"><p class="title"><a class="title">'+title+'</a></p></div></div>':
+ '<div data-list-row><div id="p'+i+'" data-testid="feedItem-by-writer'+i+'.test"><a href="/profile/writer'+i+'.test/post/'+i+'">now</a><div data-testid="postText">'+title+'</div></div></div>').join('');
+ return '<!doctype html><meta charset="utf-8"><style>body{font:16px system-ui;margin:0;background:#ebf0f5}shreddit-app,shreddit-feed,shreddit-post{display:block}article,[data-list-row],.thing{background:white;min-height:90px;padding:18px;border:1px solid #dde3e7}a{color:#2f4859}</style><body id="synthetic">'+(site==='reddit'?'<shreddit-app><main><shreddit-feed>'+cards+'</shreddit-feed></main></shreddit-app>':site==='old'?'<div id="siteTable">'+cards+'</div>':'<nav role="navigation" style="width:86px"></nav><main><div style="max-width:600px"><div data-testid="home-feed-flatlist">'+cards+'</div></div></main>');
+};

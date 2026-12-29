@@ -1,0 +1,82 @@
+# Feed Friendly
+
+Filter posts on Reddit, Bluesky, Inoreader and X with local keyword, account and regular expression rules. Each site has its own layout controls.
+
+## Install or update in Zen or Firefox
+
+Version **2026.12.29.1957** requires a Firefox 140 or newer compatible browser.
+
+1. If upgrading, keep the existing extension installed. In Feed Friendly, go to **Open settings → Advanced → Backups → Export draft**. Keep the file private.
+2. Download the signed XPI from Releases. Open the browser's Add-ons Manager, select the gear menu and choose **Install Add-on From File**. Select the XPI and review the permissions.
+3. Verify your rules before importing any backup. Reload open feed tabs to use the new code. Avoid running another filter or column layout on the same feed.
+
+The build script produces an unsigned package for local testing. Use **Load Temporary Add-on** on the browser's debugging page in a separate profile. Temporary installations unload on restart.
+
+## Diagnostics
+
+Open the toolbar popup, expand **Diagnostics** and turn on recording for the affected site. Reproduce the problem, choose **Mark issue** and export JSON before reloading. Each tab holds its own log in memory. Recording preferences apply across regular tabs on that site. Turn recording off when finished.
+
+The scripting permission allows a packaged observer to check for the next page on modern Reddit when Reddit diagnostics are enabled. The observer checks the response to Reddit's own feed request. It makes no additional requests. The report records whether the response indicates another page, an explicit end or an inconclusive result. An end marker does not imply that no older articles exist.
+
+## Known limits in 1957
+
+In two live Reddit News runs, the average gap between diagnostic samples on returns to the top was 5.47 seconds, down from 17.77 seconds in the earlier 1933 run. The screen could still go blank briefly. Filtering new arrivals sometimes took longer, with maximum waits of 5.94 and 8.24 seconds versus 4.87 seconds previously. These samples used changing live feeds. Timer gaps do not measure how long a blank screen remained visible.
+
+## Controls
+
+- **Keywords** applies to every supported site by default. The whitelist takes precedence. Enter one term per line. Large lists have separate page controls. Open **Site-specific rules** for exceptions. **Test keywords** checks text without changing the feed.
+- **Accounts & feeds** handles authors and communities on Reddit, accounts on Bluesky and X, and feed names on Inoreader. X checks the original author.
+- **Layout** controls columns for each site. Use modern Reddit, a Bluesky feed, Inoreader magazine view or X Home's Following or Retweets timeline. X moves Search beside the tabs only when there is room and no second sidebar feature would be covered.
+- **Advanced** contains regex rules and backups. New patterns start disabled. Test patterns before enabling them. A worker timeout leaves the post visible. Review diagnostics or retry from the warning.
+- Right-click a supported post or selected text for quick rules. **Alt+Shift+F** opens settings. Use **Alt+Shift+F10** on a supported focused post for quick rules. Browser or system shortcuts may take priority.
+
+## Local data
+
+The add-on stores your configuration separately from the userscript. The two do not sync. Backups are plain JSON and can contain private terms and handles. Keep them private. The importer recognizes older v2–v6 combined backups. New files use the Feed Friendly identifier and are intended for this add-on. Retain the original export for rollback. Only recent matches in the current feed tab are kept in memory, up to 300. The site may recycle or remove older posts.
+
+The manifest limits injection to www.reddit.com, old.reddit.com, bsky.app, inoreader.com, www.inoreader.com and x.com over HTTPS. A background writer validates revisions and serializes saves. If a different tab saves first, export your draft before reloading. The editor's **Undo save** reverses its most recent save until the editor reloads or another save supersedes it.
+
+## Source and checks
+
+Build with Python 3 and Node.js. There is no package installation. Run these commands in the extracted source directory.
+
+```powershell
+python build.py 2026.12.29.1957
+node --test test/*.test.cjs
+python test/ui.py
+python test/ui.py --dark
+python test/sites.py
+python test/news.py
+python test/export.py
+python test/export.py --dark
+```
+
+Omit the version for a new Bangkok date and time. The XPI is under dist. The build checks JavaScript syntax, legacy display names, restricted network calls and the embedded Rust module digest. The optional UI test accepts a local backup filename as its sole argument for an additional import and saved-state comparison.
+
+The integration tests launch their own headless Zen process with an ephemeral profile. Set FEED_BROWSER to point to another compatible Firefox executable. Only the test process enables Marionette system access to navigate to its own extension pages. Never point it at a personal profile. The site harness substitutes loopback hosts and test routes in a temporary copy and leaves the packaged XPI untouched. No fixtures, automation or personal rules are in the XPI.
+
+The renderer and controls are in web and src/options.js. Feed adapters and layout modules are named by site. src/app.js manages the active document. src/background.js owns writes and toolbar state. src/worker-host.js and src/worker-port.js connect each feed to its isolated regex worker. The Rust source, license information and prebuilt candidate matcher are included.
+
+## Incremental type checks
+
+The Reddit grid uses JSDoc and strict JavaScript checking. The extension still builds with Python and Node alone. TypeScript is only a development check and is never bundled. The checked scope is listed in tsconfig.json.
+
+With TypeScript 5.9.3 available, run `tsc -p tsconfig.json` from the source directory. You can also point Node at a local TypeScript installation's lib/tsc.js and pass the same arguments. The check emits no files. The declarations in types/grid.d.ts describe the grid settings, cached slots and globals supplied by the content script bundle. The compile-only tests in test/grid-types.ts verify valid calls and require diagnostics for invalid values. Add files to the configuration as their interfaces are typed. Run the browser tests separately to check behavior and layout.
+
+
+## Pattern delivery
+
+Each private feed connection sends up to eight checks at once. Only fields used by the active rules cross the port. The background host gives each post its own 750 ms watchdog and returns individual results in order. A lost connection gets one retry per submitted post. A reported regex timeout skips that input and starts a new worker with the current rules.
+
+While waiting for startup or the next result, the tab counts ten scheduled half-second intervals. A stalled tab can take longer to run those timers. After 30 seconds of wall time the next timer schedules expiration, giving queued replies one final event-loop turn. These bounds apply per wait, subject to browser scheduling. Peak round trip includes time in the batch and time waiting for the tab. Settings validation still uses its own local worker.
+
+## Export hidden posts
+
+Open the green bird and expand **Export hidden posts**. Choose **Current tab** or **All open feed tabs**, select **JSON** or **CSV**, and click **Download**. Leave the popup open until the download starts. Check the message for unavailable tabs. An empty list produces no file.
+
+Use CSV to sort by rule and scan the matched text and context. JSON keeps the original text of spreadsheet-sensitive values. For each post, compare the matching field with the configured rule field. A regex set to `any` can match image alt text even when the headline looks fine. The report includes only the first rule that hid each post. Export before using **Show once** or changing rules.
+
+Each tab contributes its current list of up to 300 recent matches. The report numbers tabs within that export and keeps duplicate appearances across tabs. It separates private and regular windows. A reload, feed change, or recycled post can remove entries. No long-term log is kept.
+
+Files can contain private terms, authors, links, and excerpts. Keep them local. Query strings and fragments are removed from post links, which can make some article links incomplete. Long matches keep the first and last 256 UTF-16 code units and set `truncated` to true. CSV prefixes formula-like values with an apostrophe. Use **Export draft** for a restorable settings backup.
+

@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Feed Friendly</title>
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="popup.css"><script defer src="export.js"></script><script defer src="log-panel.js"></script><script defer src="popup.js"></script></head>
+<body><header class="brand"><img src="mark.svg" width="32" height="32" alt="">Feed Friendly</header>
+<main><h1 id="site">Checking this tab…</h1><p class="hint" id="state" role="status"></p>
+<div id="tools" hidden><button id="history">Hidden posts <span id="count"></span></button>
+<button id="toggle">Pause in this tab</button></div>
+<button id="columns" hidden>Retry X columns</button>
+<details id="export"><summary>Export hidden posts</summary>
+<div class="choices">
+<label>From<select id="scope"><option value="current">Current tab</option><option value="all">All open feed tabs</option></select></label>
+<label>Format<select id="format"><option>JSON</option><option>CSV</option></select></label>
+</div>
+<small>Up to 300 recent posts per tab. Includes post excerpts and matching rules.</small>
+<button id="download">Download</button>
+<small id="result" role="status"></small></details>
+<details id="diagnostics" hidden><summary>Diagnostics <span id="recording"></span></summary>
+<section id="log" hidden>
+<label class="record"><input type="checkbox" role="switch" id="record"><span id="recordLabel"></span></label>
+<small>Applies to all regular tabs on this site. Logs stay in each tab until you reload or close it.</small>
+<p id="logCount"></p><small id="finding"></small>
+<div class="logActions"><button id="mark">Mark issue</button><button id="saveLog">Export JSON</button></div>
+<button id="clearLog">Clear this tab’s log</button>
+<small id="logResult" role="status"></small>
+<small>Includes timings and page structure. Excludes post text, links and rules.</small>
+</section>
+<small id="report"></small>
+<button id="check" hidden>Check this feed</button></details>
+</main><footer><button class="primary" id="options">Open settings</button>
+<button id="backups" hidden>Import a backup</button></footer></body></html>
