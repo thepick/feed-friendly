@@ -2,7 +2,50 @@
 
 Filter posts on Reddit, Bluesky, Inoreader and X with local keyword, account and regular expression rules. Each site has its own layout controls.
 
-## Install or update in Zen or Firefox
+## Optional Dropbox sync
+
+The source on main includes an experimental Dropbox build for Zen and Firefox. The signed release below remains local-only. The two builds use different extension IDs and store their settings separately. Use a separate browser profile for testing.
+
+### Build with your own Dropbox app
+
+Use Python 3 and Node.js. Configure a Dropbox app with App Folder access and the `files.content.read` and `files.content.write` scopes. Use the same app in both browsers. Register the exact callback returned by `browser.identity.getRedirectURL()` for the Dropbox extension. You can read it in the extension's debugging console after loading the XPI. Keep the extension ID unchanged.
+
+~~~powershell
+$env:FEED_FRIENDLY_DROPBOX_APP_KEY = Read-Host 'Dropbox app key'
+python sync_package.py
+Remove-Item Env:FEED_FRIENDLY_DROPBOX_APP_KEY
+~~~
+
+The app key is a public client identifier embedded in the package. Never enter an app secret, access token or password as the key. The sign-in flow uses PKCE.
+
+1. In `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `dist/dropbox/Feed-Friendly-Dropbox.xpi`.
+2. Open **Sync**, enable Dropbox sync and sign in. Start with sample rules. Review changes before confirming the first sync. Repeat in the second test profile.
+3. Check **Sync preferences** for the last confirmation and the local recovery copy. After a browser restart, reload the temporary extension if necessary and sign in again. Reconnect to the same account to sync pending edits.
+
+### Privacy and recovery
+
+The extension connects directly to Dropbox. It sends saved rules, account and feed filters, and optional layouts to your app folder. The sync file contains readable JSON, including daily backups. Keep it private. The extension uses the Dropbox account ID locally to prevent account mix-ups. Access tokens stay in browser session storage. No publisher server receives your settings.
+
+- **Backup history** keeps the state before the first change of each UTC day. The default retention is 30 days. On a healthy connection, restoring a date updates the shared settings.
+- **Review repair** lets you remove unreadable entries after confirmation. Readable dates remain available. Duplicate dates block cleanup. If the entire file is unreadable, use a local copy or check Dropbox version history.
+- **Review local copy** works even after the sign-in expires. **Restore here and stop sync** replaces local settings and leaves Dropbox unchanged. Disconnecting clears this profile's recovery copy. If a restore replaced settings, use **Advanced → Backups → Export before last sync** to save the prior settings.
+
+### Check Dropbox sync without a live account
+
+For a test build, use `fixture-client` as the app key. Build using the command above, then run the following with the two browser executable paths. These tests use disposable profiles, simulated authorization and a loopback Dropbox service.
+
+~~~powershell
+python test/dropbox_roundtrip.py $zen $firefox
+python test/dropbox_reliability.py $zen $firefox
+python test/dropbox_recovery.py $zen $firefox
+python test/dropbox_restart.py $zen $firefox
+python test/dropbox_retry.py $zen
+python test/dropbox_retry.py $firefox
+~~~
+
+The Dropbox adapter handles sign-in, network requests and versioned files in `src/dropbox-*.js`. The coordinator, merge rules, browser storage and settings UI live in separate `src/sync-*.js` modules and `src/sync.js`. The standard build omits these modules and Dropbox permissions.
+
+## Install or update the signed local-only release in Zen or Firefox
 
 Version **2026.12.29.1957** requires a Firefox 140 or newer compatible browser.
 
