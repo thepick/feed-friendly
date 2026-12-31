@@ -48,7 +48,8 @@ function compileEngine(site, config, inspect) {
     const allowRules = enabled.filter(rule => rule.action === 'allow');
     const blockRules = enabled.filter(rule => rule.action === 'block');
     const stats={completed:0,timeouts:0};
-    const bundle = site==='reddit' && typeof location!=='undefined' && location.hostname==='www.reddit.com';
+    const bundle = typeof location!=='undefined' && ((site==='reddit' && location.hostname==='www.reddit.com') ||
+        (site==='x' && location.hostname==='x.com'));
     const whitelist = patternQueue(allowRules, 750, stats, bundle), blacklist = patternQueue(blockRules, 750, stats, bundle);
     function warning(result) { return {hidden:false, warning:result.error, rule:result.rule}; }
     function decide(card) {

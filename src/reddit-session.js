@@ -1,11 +1,25 @@
+// Virtualized feeds can discard every visible row without changing feeds.
+function hiddenPostCount(){
+    const ids=new Set();
+    let overflow=false;
+    function hide(id){
+        if(!id || overflow || ids.has(id))return;
+        // The existing display saturates at 300+. Bound even very long sessions.
+        if(ids.size>=4096){overflow=true;return;}
+        ids.add(id);
+    }
+    return {hide,show:id=>ids.delete(id),count:()=>overflow?4096:ids.size,
+        reset(){ids.clear();overflow=false;}};
+}
+
 // One modern Reddit feed, in memory. No DOM references survive removal.
 function redditSession(){
-    const blocked=new Set(), cache=new Map();
-    let route='',chars=0,overflow=false;
+    const blocked=hiddenPostCount(), cache=new Map();
+    let route='',chars=0;
     const maxChars=4*1024*1024;
     function clearCache(){cache.clear();chars=0;}
     function reset(next=''){
-        route=next;clearCache();blocked.clear();overflow=false;
+        route=next;clearCache();blocked.reset();
     }
     function remove(id){
         const entry=cache.get(id);
@@ -32,17 +46,11 @@ function redditSession(){
         cache.set(card.id,{key,result,last:new WeakRef(node),shown:false});
         chars+=key.length;
     }
-    function hide(id){
-        if(!id || overflow || blocked.has(id))return;
-        // The existing display saturates at 300+. Bound even very long sessions.
-        if(blocked.size>=4096){overflow=true;return;}
-        blocked.add(id);
-    }
     function show(key){
         const {id}=JSON.parse(key);
         const entry=cache.get(id);
         if(entry?.key===key)entry.shown=true;
-        blocked.delete(id);
+        blocked.show(id);
     }
-    return {lookup,remember,clearCache,enter,reset,hide,show,count:()=>overflow?4096:blocked.size};
+    return {lookup,remember,clearCache,enter,reset,hide:blocked.hide,show,count:blocked.count};
 }

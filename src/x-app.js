@@ -1,5 +1,5 @@
 // Keep the X virtualized timeline separate from ordinary display:none feeds.
-function xController(onDecision,toast,scheduleLayout,onResult){
+function xController(onDecision,toast,scheduleLayout,onResult,badge){
     const owned=new Set(),reader=xReader(owned);
     let feed=null,engine=null,paused=false,gap=false,error=false,config=null,home=false;
     function details(){
@@ -8,11 +8,11 @@ function xController(onDecision,toast,scheduleLayout,onResult){
         if(error)return 'Filtering paused. Check shared settings and retry.';
         if(!feed)return 'No active block rules.';
         const stats=feed.stats(),regex=engine.regexStats();
-        return ['Hidden: '+stats.hidden,'Regex checks: '+regex.completed,'Timeouts: '+regex.timeouts,
+        return ['Hidden on page: '+stats.hidden,'Regex checks: '+regex.completed,'Timeouts: '+regex.timeouts,
             'Checks skipped: '+stats.warnings].join('\n');
     }
     function stop(){
-        if(feed)feed.close();
+        if(feed){feed.close();badge();}
         feed=null;engine=null;
     }
     function restart(){
@@ -21,7 +21,7 @@ function xController(onDecision,toast,scheduleLayout,onResult){
         engine=createEngine('x',config);
         feed=watchX(reader,owned,engine,()=>{
             gap=paused=true;stop();toast(details());
-        },onDecision,onResult);
+        },onDecision,onResult,badge);
     }
     function navigate(){
         scheduleLayout();
@@ -42,6 +42,7 @@ function xController(onDecision,toast,scheduleLayout,onResult){
         configure(next,invalid){config=next;error=invalid;restart();},
         retry(){paused=gap=false;restart();},
         halted:()=>paused,
+        count:()=>feed?feed.count():0,
         report(){
             const {posts,mode}=reader.snapshot();
             if(!mode)return details();

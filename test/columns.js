@@ -27,6 +27,26 @@
         list.style.height=y+'px';
     }
     const observer=new ResizeObserver(place);for(const row of list.children)observer.observe(row);place();
+    // X moves the mounted window one post at a time. Keep the native height
+    // of each unmounted item, and create a fresh node on the way back up.
+    const retired=[];
+    window.rebase=y=>{offset=y;place();};
+    window.insertFresh=id=>{
+        const row=document.createElement('li');draw(row,id,false);
+        list.prepend(row);observer.observe(row);place();
+    };
+    window.removeFresh=()=>{observer.unobserve(list.firstElementChild);list.firstElementChild.remove();place();};
+    window.slidePrefix=(down,reuse=false)=>{
+        if(down){
+            const row=list.firstElementChild,h=rect(row).height;
+            retired.push([row,h]);offset+=h;observer.unobserve(row);row.remove();
+        }else{
+            const [old,h]=retired.pop(),row=reuse?old:old.cloneNode(true);
+            row.removeAttribute('data-ffx-cell');offset-=h;
+            rows[rows.indexOf(old)]=row;list.prepend(row);observer.observe(row);
+        }
+        place();
+    };
     const main=list.closest('main'),app=document.createElement('div');
     app.style.cssText='max-width:900px;margin:auto;--x-main-column-width:600px';
     app.innerHTML='<div style="display:grid;grid-template-columns:auto 1fr"><nav data-app-frame-nav style="width:120px">Home</nav><div style="display:grid;grid-template-columns:var(--x-main-column-width) 1fr"><aside>Search</aside></div></div>';

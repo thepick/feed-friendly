@@ -23,12 +23,13 @@ function startFeedFriendly(version) {
     let endCheck;
     const isX=site==='x';
     const session=site==='reddit' && host==='www.reddit.com'?redditSession():null;
-    const badgeCount=()=>session?session.count():historyMap.size;
+    const badgeCount=()=>isX?(feed?.count()||0):session?session.count():historyMap.size;
     const debug=feedDiagnostics(site,version,()=>{
         const stats=feed?.regexStats();
         return {ready:!!saved,supported:!!context()&&(!isX||!!feed?.timeline()),
             paused:paused||!!feed?.halted?.(),columnsRequested:!!previousLayout?.enabled,
             layoutAttached:!!layout,hiddenHistory:historyMap.size,badgeCount:badgeCount(),wasm:!!candidateWasmModule,
+            ...(isX && layout?layout.diagnostics():{}),
             checks:stats?.completed||0,timeouts:stats?.timeouts||0,
             ...(session?{sentWindows:stats?.windows||0,replyBundles:stats?.bundles||0,bundledChecks:stats?.bundled||0}:{}),
             workerPeakMs:stats?.hostMax??null,roundTripPeakMs:stats?.portMax??null};
@@ -125,7 +126,7 @@ function startFeedFriendly(version) {
     }
     function history(parent,redraw,edit){
         element(parent,'h2','Hidden in this tab');
-        if(session)element(parent,'p','The badge counts unique posts hidden in this feed. Only posts still on the page can be reviewed here.','hint');
+        if(session || isX)element(parent,'p','The badge counts unique posts hidden in this feed. Only posts still on the page can be reviewed here.','hint');
         const stats=feed && feed.regexStats();
         if(historyMap.size>=300)element(parent,'p','Showing up to 300 recent matches.','hint');
         if(stats && (stats.completed || stats.timeouts)){
@@ -175,7 +176,7 @@ function startFeedFriendly(version) {
             if(options.enabled){
                 if(otherColumns())
                     toast('Another column layout is active. Disable it and reload.');
-                else layout=isX?xColumns(options,toast):site==='inoreader'?inoreaderColumns(options):site==='reddit'?redditColumns(options,debug.layout,list=>feed?.beforeMeasure(list)):blueskyColumns(options);
+                else layout=isX?xColumns(options,toast,()=>debug.status().active):site==='inoreader'?inoreaderColumns(options):site==='reddit'?redditColumns(options,debug.layout,list=>feed?.beforeMeasure(list)):blueskyColumns(options);
             }
             previousLayout=options;
         }
@@ -264,7 +265,7 @@ function startFeedFriendly(version) {
         if(dialog.open && !pane.querySelector('.story'))draw();
     }};
     dialog.onclose=()=>pane.replaceChildren();
-    if(isX)feed=xController(onDecision,toast,schedule,debug.decision);
+    if(isX)feed=xController(onDecision,toast,schedule,debug.decision,badge);
     route=context();
     sync();
     postActions(shell,site,editor,edit,toast,()=>!!saved&&!writing);
@@ -272,8 +273,10 @@ function startFeedFriendly(version) {
         if(area==='local' && changes.preferences)sync();
     });
     browser.runtime.onMessage.addListener(({op,action},sender)=>{
-        if(op==='diagnosticLog' && sender.id===browser.runtime.id && sender.url===browser.runtime.getURL('popup.html'))
+        if(op==='diagnosticLog' && sender.id===browser.runtime.id && sender.url===browser.runtime.getURL('popup.html')){
+            if(isX && action==='clear')layout?.resetMotion();
             return debug.command(action);
+        }
         if(op==='hiddenRows' && sender.id===browser.runtime.id && sender.url===browser.runtime.getURL('popup.html')){
             if(!saved)return Promise.resolve(null);
             const current=context();

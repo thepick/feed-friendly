@@ -18,21 +18,6 @@ function xHomeSearch(){
         if(state)for(const el of state.nodes)el.removeAttribute(flag);
         sheet.remove();state=null;declined=null;
     }
-    function extra(rail,input){
-        // An actual second module in this rail must remain reachable.
-        const form=input.closest('form[role=search],search');
-        for(let el=form && rail.contains(form)?form:input;el!==rail;el=el.parentElement){
-            for(const other of el.parentElement.children){
-                if(el===other || !other.offsetHeight || other.matches('[role=listbox],[role=menu],[role=option]') ||
-                    (document.activeElement===input && other.matches('[role=dialog]')))continue;
-                const css=getComputedStyle(other);
-                if(css.position!=='absolute' && css.position!=='fixed' && css.visibility==='visible' &&
-                    (other.matches('article,section,nav,a,button,[role=link],[role=button]') ||
-                    other.querySelector('article,a,button,h2,[role=link],[role=button]')))return true;
-            }
-        }
-        return false;
-    }
     function fits(s){
         const field=s.input.getBoundingClientRect(),head=s.head.getBoundingClientRect();
         const lane=s.main.getBoundingClientRect(),tabs=s.tabs.getBoundingClientRect();
@@ -47,7 +32,7 @@ function xHomeSearch(){
         if(state){
             if(state.main===main && state.viewport===viewport && state.nodes.every(n=>n.isConnected) &&
                 state.rail.contains(state.input) && state.head.contains(state.tabs) &&
-                !extra(state.rail,state.input) && fits(state))return;
+                state.search.contains(state.input) && fits(state))return;
             release();
         }
         const tabs=main.querySelector('[role=tablist]'),head=tabs && tabs.closest('header');
@@ -66,7 +51,7 @@ function xHomeSearch(){
         let rail=input;
         while(rail.parentElement && !rail.parentElement.contains(main))rail=rail.parentElement;
         const parent=rail.parentElement;
-        if(!parent || parent===document.body || !parent.closest('[data-ffx-wide]') || extra(rail,input))return;
+        if(!parent || parent===document.body || !parent.closest('[data-ffx-wide]'))return;
         const side=rail.getBoundingClientRect();
         if(side.width<180 || side.width>500 || Math.abs(side.left-area.right)>32 || side.right>viewport+1)return;
         let lane=main;
@@ -74,10 +59,19 @@ function xHomeSearch(){
         if(lane.contains(document.querySelector('[data-app-frame-nav]')))return;
         const width=Math.round(side.right-area.left),slot=Math.round(side.width);
         const nodes=[parent,lane,head,rail];
-        state={nodes,rail,input,main,head,tabs,viewport,left:area.left,right:side.right};
+        const control=input.closest('form,search,[role=search]');
+        const search=control && control!==rail?control:input;
+        if(!rail.contains(search))return;
+        state={nodes,rail,input,search,main,head,tabs,viewport,left:area.left,right:side.right};
         nodes.forEach((node,i)=>node.setAttribute(flag,['parent','lane','head','rail'][i]));
+        // Hide only siblings outside the native search control. CSS also
+        // covers cards inserted after the timeline has finished loading.
+        search.setAttribute(flag,'search');nodes.push(search);
         const rule=kind=>'[data-ffx-wide] ['+flag+'="'+kind+'"]';
+        const keep='['+flag+'="search"],[role=listbox],[role=option],[role=dialog],dialog,[aria-modal=true]';
         const css=rule('parent')+'{--x-main-column-width:'+width+'px!important}'+
+            ':is('+rule('rail')+','+rule('rail')+' *):has(['+flag+'="search"]) > '+
+            ':not('+keep+',:has('+keep+'),[role=menu],:focus-within){display:none!important}'+
             rule('lane')+','+rule('lane')+' main{width:'+width+'px!important;max-width:none!important;box-sizing:border-box!important;flex-shrink:0!important}'+
             rule('head')+'{width:100%!important;box-sizing:border-box!important;padding-inline-end:'+slot+'px!important}'+
             rule('rail')+'{position:fixed!important;inset:auto!important;top:0!important;left:'+Math.round(side.left)+'px!important;'+

@@ -10,11 +10,17 @@ function xReader(owned) {
         const box=el.getBoundingClientRect();
         return !!(box.width && box.height) && displayed(el,null);
     }
+    // Many text, media and profile links share the same wrappers. Cache
+    // only each node's own check for one synchronous extraction, never
+    // the answer for a path (which depends on where the walk stops).
+    let checked;
     function displayed(el,stop) {
         for (let p=el;p && p!==stop;p=p.parentElement) {
+            if (checked?.has(p)) continue;
             if (p.matches(suppressed) || (p.hasAttribute('inert') && !(owned && owned.has(p) && p.getAttribute('inert')==='ff-x'))) return false;
             const style=getComputedStyle(p);
             if (style.display==='none' || style.visibility!=='visible' || style.opacity==='0' || style.contentVisibility==='hidden') return false;
+            checked?.add(p);
         }
         return true;
     }
@@ -93,6 +99,11 @@ function xReader(owned) {
         return {text:blocks[0]||'',descriptions:Array.from(descriptions),images:Array.from(images),urls:Array.from(urls),video};
     }
     function extract(row,ctx) {
+        checked=new WeakSet();
+        try{return readPost(row,ctx);}
+        finally{checked=null;}
+    }
+    function readPost(row,ctx) {
         if (!ctx || !row || row.parentElement!==ctx.list || !row.matches(selector) ||
             !/^\d+$/.test(row.dataset.index) || !/^tweet-[1-9]\d*$/.test(row.dataset.key)) return null;
         const articles=Array.from(row.children).filter(n=>n.matches('[role="article"][data-href]'));

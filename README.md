@@ -2,6 +2,14 @@
 
 Filter posts on Reddit, Bluesky, Inoreader and X with local keyword, account and regular expression rules. Each site has its own layout controls.
 
+## Current source build 2026.12.31.2008
+
+On X Home, posts fill the shortest column as you scroll. Filtered posts give up their space, and the badge counts each hidden post once during a feed session, even when X removes it and brings it back. Single videos are centered within the post. On wide screens, Search sits beside the timeline tabs and the other sidebar panels stay hidden.
+
+Fast scrolling can still briefly show a blank area or move posts while X loads the next group. Wheel and keyboard scrolling remain unrestricted.
+
+The build instructions below reproduce this version. The [signed download](https://github.com/thepick/feed-friendly/releases/latest) is an earlier version.
+
 ## Optional Dropbox sync
 
 The source on main includes an experimental Dropbox build for Zen and Firefox. The signed release below remains local-only. The two builds use different extension IDs and store their settings separately. Use a separate browser profile for testing.
@@ -69,7 +77,7 @@ In two live Reddit News runs, the average gap between diagnostic samples on retu
 
 - **Keywords** applies to every supported site by default. The whitelist takes precedence. Enter one term per line. Large lists have separate page controls. Open **Site-specific rules** for exceptions. **Test keywords** checks text without changing the feed.
 - **Accounts & feeds** handles authors and communities on Reddit, accounts on Bluesky and X, and feed names on Inoreader. X checks the original author.
-- **Layout** controls columns for each site. Use modern Reddit, a Bluesky feed, Inoreader magazine view or X Home's Following or Retweets timeline. X moves Search beside the tabs only when there is room and no second sidebar feature would be covered.
+- **Layout** controls columns for each site. Use modern Reddit, a Bluesky feed, Inoreader magazine view or X Home's Following or Retweets timeline. When there is room on X Home, Feed Friendly moves Search beside the tabs and hides the panels below it.
 - **Advanced** contains regex rules and backups. New patterns start disabled. Test patterns before enabling them. A worker timeout leaves the post visible. Review diagnostics or retry from the warning.
 - Right-click a supported post or selected text for quick rules. **Alt+Shift+F** opens settings. Use **Alt+Shift+F10** on a supported focused post for quick rules. Browser or system shortcuts may take priority.
 
@@ -84,11 +92,13 @@ The manifest limits injection to www.reddit.com, old.reddit.com, bsky.app, inore
 Build with Python 3 and Node.js. There is no package installation. Run these commands in the extracted source directory.
 
 ```powershell
-python build.py 2026.12.29.1957
+python build.py 2026.12.31.2008
 node --test test/*.test.cjs
 python test/ui.py
 python test/ui.py --dark
 python test/sites.py
+python test/x_home.py
+python test/x_masonry.py
 python test/news.py
 python test/export.py
 python test/export.py --dark
