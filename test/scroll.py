@@ -67,9 +67,16 @@ with fixtures() as (fixture,base):
             assert not row['bad'],row
             go('about:blank')
             return row
+        totals={mode:dict(base=0,new=0) for mode in modes if mode.startswith(('news','popular')) and 'rolling' in mode}
         for i in range(pairs):
             for mode in modes:
                 order=['base','new'] if i%2==0 else ['new','base']
                 rows={key:run(key,mode,i) for key in order}
-                if mode.startswith(('news','popular')):
+                # The legacy comparison assumes an unsorted baseline. With two
+                # chronological builds compare the measurements across runs.
+                if mode in totals:
+                    for key,row in rows.items():totals[mode][key]+=row['crossColumn']
+                elif mode.startswith(('news','popular')):
                     assert rows['new']['reversals']<rows['base']['reversals'],rows
+        for mode,counts in totals.items():
+            assert counts['new']<counts['base'],(mode,counts)

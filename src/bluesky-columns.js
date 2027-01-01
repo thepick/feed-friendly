@@ -179,7 +179,7 @@ function blueskyColumns(settings) {
     function update(changed, reposition) {
         const {width, columnWidth, count, gap} = grid;
         const chronological=count>1 && !settings.nativeOrder;
-        let reorder=reposition;
+        let reorder=reposition,resized=false;
         // Separate width writes from height reads, including during a resize.
         const items = [];
         for (const row of changed) {
@@ -217,32 +217,56 @@ function blueskyColumns(settings) {
             const stable=old && old.skip===skip && old.card===card && old.linked===linked &&
                 old.marker===marker && old.stamp===stamp;
             if(!stable)reorder=true;
+            if(old && old.height!==height)resized=true;
             if(old && old.stamp?.id!==stamp?.id)columns.delete(row);
             if (stable && old.height === height && (skip ||
                 (row.style.getPropertyValue('--ffb-x') === old.x && row.style.getPropertyValue('--ffb-y') === old.y))) continue;
-            metrics.set(row, {height, skip, card, linked, marker,stamp});
+            metrics.set(row, {height, skip, card, linked, marker,stamp,top:old?.top});
             reposition = true;
         }
         if (!reposition) return;
+        const edge=chronological && (resized || reorder)?innerHeight-postsContainer.getBoundingClientRect().top:Infinity;
         if(reorder){
             const native=[...rows];
             // Freeze both ends of a continuation so that a reply can never
             // attach to a different parent when independent cards are sorted.
-            placement=chronological?arrivalOrder(native,(row,i)=>{
-                const item=metrics.get(row);
-                if(!item.skip && !item.marker && !metrics.get(native[i+1])?.linked)return item.stamp;
-            }):native;
+            for(let i=0;i<native.length;i++){
+                const item=metrics.get(native[i]);
+                item.date=!item.skip && !item.marker && !metrics.get(native[i+1])?.linked ? item.stamp : undefined;
+            }
+            const date=row=>metrics.get(row).date;
+            if(chronological && placement.length){
+                let end=native.length;
+                while(end && metrics.get(native[end-1]).marker)end--;
+                let start=end;
+                while(start && date(native[start-1]) && !date(native[start-1]).batch)start--;
+                rollTail(native,start,end,30,date,row=>metrics.get(row).top>edge && canRepack(row),
+                    row=>columns.delete(row));
+            }
+            placement=chronological?arrivalOrder(native,date):native;
         }
         // Reuse measured sizes and stable column choices. Only write moved rows.
         const heights = Array(count).fill(0);
         let previousColumn = null;
+        let loose=placement.length;
+        if(chronological && resized){
+            while(loose && metrics.get(placement[loose-1]).marker)loose--;
+            while(loose && loose>placement.length-repackLimit){
+                const row=placement[loose-1],item=metrics.get(row);
+                if(!item.date || !(item.top>edge) || !canRepack(row))break;
+                loose--;
+            }
+        }
+        let index=-1;
         for (const row of placement) {
+            index++;
             const item = metrics.get(row);
             const {card, linked, height, marker, skip} = item;
             if (skip) { columns.delete(row); previousColumn = null; continue; }
             const continuation = previousColumn !== null && linked;
-            const column = card ? (continuation ? previousColumn : columns.has(row) ? columns.get(row) : heights.indexOf(Math.min(...heights))) : 0;
+            const column = card ? (continuation ? previousColumn : columns.has(row) && !(index>=loose && Math.min(...heights)>edge) ? columns.get(row) : heights.indexOf(Math.min(...heights))) : 0;
             const top = card ? heights[column] - (continuation ? gap : 0) : Math.max(...heights);
+            item.top=top;
             const x = (card ? column * (columnWidth + gap) : 0)+'px', y = top+'px';
             if (item.x !== x) { setVariable(row, '--ffb-x', x); item.x = x; }
             if (item.y !== y) { setVariable(row, '--ffb-y', y); item.y = y; }

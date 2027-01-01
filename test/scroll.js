@@ -85,11 +85,15 @@
     if(reader)await reader.refresh();
     await delay(180);
     const columns=new Map(),lastAge=new Map();
+    let prevAge;
     const rows=[...cards.entries()];
     if(news){
         if(furthest!==8*970)bad.push('failed to reach scroll target');
-        out.reversals=0;
-        rows.sort((a,b)=>a[1].getBoundingClientRect().top-b[1].getBoundingClientRect().top);
+        out.reversals=0;out.crossColumn=0;
+        rows.sort((a,b)=>{
+            const ra=a[1].getBoundingClientRect(),rb=b[1].getBoundingClientRect();
+            return ra.top-rb.top || ra.left-rb.left;
+        });
     }
     for(const [i,card] of rows){
         const hidden=card.classList.contains('ff-filtered');
@@ -98,6 +102,8 @@
         const rect=card.getBoundingClientRect(),x=Math.round(rect.left);
         if(news){
             if(lastAge.get(x)>age(i))out.reversals++;
+            if(prevAge>age(i))out.crossColumn++;
+            prevAge=age(i);
             lastAge.set(x,age(i));
         }
         if(!rect.width||Math.abs((columns.get(x)??feed.getBoundingClientRect().top)-rect.top)>1)bad.push('position '+i);

@@ -15,6 +15,7 @@ interface RedditGridSlot {
     node: HTMLElement
     parent: HTMLElement
     id: string
+    top?: number
     height: number
     contentHeight?: number
     column: number | null

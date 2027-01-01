@@ -30,6 +30,7 @@
     // X moves the mounted window one post at a time. Keep the native height
     // of each unmounted item, and create a fresh node on the way back up.
     const retired=[];
+    window.watchRow=row=>observer.observe(row);
     window.rebase=y=>{offset=y;place();};
     window.insertFresh=id=>{
         const row=document.createElement('li');draw(row,id,false);

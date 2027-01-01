@@ -198,14 +198,14 @@ function patternEditor(parent,site,draft,redraw,view,jump,visible) {
 function layoutEditor(parent,model,site) {
     element(parent,'h2',labelFor[site]+' layout');
     function ordering(){
-        checkbox(parent,'Show newer posts first in each batch',!model.nativeOrder,on=>{
+        checkbox(parent,'Show newer posts first',!model.nativeOrder,on=>{
             if(on)delete model.nativeOrder;
             else model.nativeOrder=true;
         });
         const detail=site==='reddit'?'Works on Home, News, Popular, communities and custom feeds. Your sort choices take priority.':
             site==='x'?'Uses timeline order for repost dates. Conversations stay together.':
             'Threads stay together. Posts without a reliable date keep their place.';
-        element(parent,'p',detail+' This setting applies to multiple columns on this device.','hint');
+        element(parent,'p',detail+' New posts can move ahead of posts below the screen. This applies to multiple columns on this device.','hint');
     }
     if(site==='x'){
         element(parent,'p','On Following and Retweets, Search moves beside the tabs when it fits. Narrow screens keep one column.','hint');

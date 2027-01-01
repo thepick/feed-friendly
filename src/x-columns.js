@@ -249,15 +249,23 @@ function xColumns(options,toast,recording=()=>false){
         leading=trailing=false;
         function endRun(){
             if(!run.length)return;
-            // X recycles a small window of rows. Keep displacement bounded to
-            // two rows of cards and leave its native measurement order intact.
+            // X recycles a small window. Join at most two groups of two
+            // cards per column and keep its native measurement order intact.
+            if(!options.nativeOrder && !lines.length && !leading){
+                let start=run.length;
+                while(start && run[start-1].stamp && !run[start-1].old)start--;
+                const edge=scrollY+innerHeight-correction;
+                rollTail(run,start,run.length,count*2,item=>item.stamp,
+                    item=>anchors.get(item.key)>edge && mounted.has(item.key) && canRepack(item.article),
+                    item=>{item.repack=true;});
+            }
             const visual=options.nativeOrder?run:arrivalOrder(run,item=>item.stamp,count*2);
             if(visual!==run){
                 visual.native=run;
                 for(const {stamp,key} of run){
-                    if(stamp && !stamp.registered){
+                    if(stamp && stamp.registered!==stamp.batch){
                         (stamp.batch.keys??=[]).push(key);
-                        stamp.registered=true;
+                        stamp.registered=stamp.batch;
                     }
                 }
                 // The virtualizer drops a native prefix, which can include
@@ -445,14 +453,26 @@ function xColumns(options,toast,recording=()=>false){
                 if(top>=floor && top+correction<=0)heights[c]=top;
             }
             leader.vacated=null;
-            let cursor=origin;
+            let cursor=origin,loose=group.length;
+            const edge=innerHeight-correction;
+            if(resized && firstRun && !options.nativeOrder && !visible.padded){
+                while(loose){
+                    const item=group[loose-1];
+                    if(!item.stamp || !(anchors.get(item.key)-y>edge) || !canRepack(item.article))break;
+                    loose--;
+                }
+            }
+            let placeIndex=-1;
             for(const item of group){
+                placeIndex++;
                 const {key,row,box}=item;
                 const height=Math.max(box.height,item.reserve);
                 const shortest=heights.indexOf(Math.min(...heights));
                 // Keep a post in its lane when images load and when X
                 // recreates its node. Fill an empty leading lane first.
-                const saved=item.prepend??item.old?.column;
+                const repack=item.repack || (placeIndex>=loose && heights[shortest]>edge);
+                const saved=item.prepend??(repack?undefined:item.old?.column);
+                item.repack=false;
                 item.prepend=undefined;
                 const column=saved===undefined || (!partial && heights[shortest]===origin && heights[saved]>origin)
                     ?shortest:saved;

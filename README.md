@@ -12,13 +12,13 @@ In the popup, **Review hidden posts** shows recent matches. The Reddit and X fee
 
 ### Feed behavior
 
-**Show newer posts first in each batch** is on by default when you use multiple columns. To keep a site's original order, choose the site in **Settings → Layout**, clear that checkbox and save. Your column count and width stay the same. The choice stays on this device during sync. Manual backups include any opt-outs, so restore those backups with this build or later.
+**Show newer posts first** is on by default when you use multiple columns. To keep a site's original order, choose the site in **Settings → Layout**, clear that checkbox and save. Your column count and width stay the same. The choice stays on this device during sync. Manual backups include any opt-outs, so restore those backups with this build or later.
 
-New arrivals stay below groups you've already started reading. A newer story can appear below older ones at a group boundary. Dates affect visual placement only. Keyboard navigation follows the site's underlying order. Single-column views keep their original order.
+The layout sorts incoming posts together with a limited number of posts below the screen. As images load, it can change columns farther down to keep newer posts higher. Posts you are reading stay in their columns. You can still see a newer post below an older one when the site delivers it late, when a thread interrupts the feed or when dates are missing. Dates affect visual placement only. Keyboard navigation follows the site's underlying order. Single-column views keep their original order.
 
-- **Reddit** groups up to 30 dated posts within each incoming section on Home, [News](https://www.reddit.com/news/), Popular, r/all, communities and custom feeds. Explicit sort URLs such as New, Top and Best, searches, profiles and Old Reddit keep their original order.
-- **Bluesky** groups up to 30 dated posts on Home, feeds and lists. Linked replies stay with their parent. Posts without a usable date keep their place.
-- **X** uses the timeline event ID on Following and Retweets. Each group spans up to two cards per column to limit movement when X replaces posts as you scroll.
+- **Reddit** compares incoming groups of up to 30 dated posts with earlier posts in the same Reddit section on Home, [News](https://www.reddit.com/news/), Popular, r/all, communities and custom feeds. Explicit sort URLs such as New, Top and Best, searches, profiles and Old Reddit keep their original order.
+- **Bluesky** compares groups of up to 30 dated posts on Home, feeds and lists. Linked replies stay with their parent. Posts without a usable date keep their place.
+- **X** uses the timeline event ID on Following and Retweets. The layout can combine two groups of up to two cards per column to limit movement when X replaces posts as you scroll.
 - **Inoreader** keeps your chosen reading order in magazine view. Use its built-in newest or oldest first setting.
 
 On X Home, posts fill the shortest column as you scroll. Filtered posts give up their space, and the badge counts each hidden post once during a feed session, even when X removes it and brings it back. Single videos are centered within the post. On wide screens, Search sits beside the timeline tabs and the other sidebar panels stay hidden.
@@ -145,6 +145,8 @@ The integration tests launch their own headless Zen process with an ephemeral pr
 The renderer and controls are in web and src/options.js. Feed adapters and layout modules are named by site. src/app.js manages the active document. src/background.js owns writes and toolbar state. src/worker-host.js and src/worker-port.js connect each feed to its isolated regex worker. The Rust source, license information and prebuilt candidate matcher are included.
 
 ## Incremental type checks
+
+Use `python test/rolling.py` to check staged arrivals, delayed media and scroll anchors in a disposable Zen profile. For paired timing runs, pass the path to build 1952 and a pair count. `python test/scroll.py dist/Feed-Friendly-2027.1.1.1952.xpi 3 newsgridrolling newsgridrollingfilter populargridrollingbulk` checks the longer feeds. These modes compare the total number of newer cards following older ones in screen order across runs. Review frame times separately. The fixtures contain synthetic posts and use local URLs only.
 
 The Reddit grid uses JSDoc and strict JavaScript checking. The extension still builds with Python and Node alone. TypeScript is only a development check and is never bundled. The checked scope is listed in tsconfig.json.
 

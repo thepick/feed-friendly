@@ -44,7 +44,7 @@ function redditGridMemory(){
     const spaces=new WeakMap();
     // Remember a post's first placement group across Reddit's placeholder swaps.
     // Later arrivals start a new group, even when their timestamp is newer.
-    /** @type {WeakMap<Element,{id:string,parent:HTMLElement,batch?:object,time:number}>} */
+    /** @type {WeakMap<Element,{id:string,parent:HTMLElement,batch?:{size?:number},time:number}>} */
     const dates=new WeakMap();
     /** @param {RedditGridSlot[]} slots @param {RedditGridSlot[]} prior @param {number} prefix */
     function feedOrder(slots,prior,prefix){
@@ -52,7 +52,8 @@ function redditGridMemory(){
         for(let i=prefix;prefix && i<slots.length;i++){
             if(dates.has(slots[i].node)){prefix=0;break;}
         }
-        return arrivalOrder(slots,({node,id,parent})=>{
+        /** @param {RedditGridSlot} slot */
+        function stamp({node,id,parent}){
             let key=dates.get(node);
             const space=node.classList.contains('virtualized-placeholder');
             if(key && (key.parent!==parent || (!space && key.id!==id))){
@@ -68,7 +69,15 @@ function redditGridMemory(){
                 }
             }
             return key;
-        },30,prior,prefix);
+        }
+        if(prefix && prefix<slots.length){
+            const edge=innerHeight-(slots[0].parent.closest('shreddit-feed')?.getBoundingClientRect().top??0);
+            prefix=rollTail(slots,prefix,slots.length,30,stamp,
+                slot=>slot.node.localName==='article' && (slot.top??0)>edge &&
+                    canRepack(slot.node),
+                slot=>{slot.column=null;});
+        }
+        return arrivalOrder(slots,stamp,30,prior,prefix);
     }
     /** @param {Element} source @param {Element} target */
     function transfer(source,target){
@@ -165,7 +174,7 @@ function redditColumns(settings,onPosition,beforeMeasure) {
     let placement=ordered;
     /** @type {HTMLElement | null} */
     let loader=null;
-    let dirty=true, measuredWidth=0, observedWidth=-1, navWidth='';
+    let resized=false,dirty=true, measuredWidth=0, observedWidth=-1, navWidth='';
     /** @type {number | null} */
     let appendedFrom=null;
     const cardSelector='article,in-feed-wiki-page-carousel,in-feed-community-recommendations,.virtualized-placeholder';
@@ -237,6 +246,7 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         // An older card can grow between an append and this frame's first
         // size notification. Only the new cards may need a different column.
         if(changed){
+            resized=true;
             if(appendedFrom!==null){
                 for(let i=appendedFrom;i<ordered.length;i++)ordered[i].column=null;
             }
@@ -279,7 +289,7 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         }
         root.classList.remove('ffr-feed-page');
         feed=wrapper=loader=null;
-        ordered=[];placement=ordered;hiddenCards.clear();measuredWidth=columns=0;appendedFrom=null;
+        ordered=[];placement=ordered;resized=false;hiddenCards.clear();measuredWidth=columns=0;appendedFrom=null;
     }
     /** @param {HTMLElement} list */
     function findLoader(list) {
@@ -439,7 +449,23 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         const heights=Array(count).fill(0);
         /** @type {Map<HTMLElement, number[]>} */
         const groups=new Map();
+        // A later slot can still be visible in a shorter column. Only repack
+        // a contiguous suffix, never individual holes before that last anchor.
+        let loose=placement.length;
+        const edge=resized && placement!==ordered && feed && redditChronology(location)
+            ? innerHeight-feed.getBoundingClientRect().top : Infinity;
+        resized=false;
+        if(edge!==Infinity){
+            if(loader && placement.at(-1)?.node===loader)loose--;
+            while(loose>0 && loose>placement.length-repackLimit){
+                const old=placement[loose-1];
+                if(old.top===undefined || old.top<=edge || old.node.localName!=='article' || !canRepack(old.node))break;
+                loose--;
+            }
+        }
+        let index=-1;
         for (const slot of placement) {
+            index++;
             const node=slot.node;
             if(node.classList.contains('virtualized-placeholder')){
                 const area=memory.reserve(node,heights);
@@ -459,8 +485,10 @@ function redditColumns(settings,onPosition,beforeMeasure) {
                 heights.fill(bottom+slot.height);
                 continue;
             }
-            if (slot.column==null || node===loader) slot.column=heights.indexOf(Math.min(...heights));
+            if (slot.column==null || node===loader || (index>=loose && Math.min(...heights)>edge))
+                slot.column=heights.indexOf(Math.min(...heights));
             const col=slot.column;
+            slot.top=heights[col];
             setStyle(node,'--ffr-x',100*col/count+'%');
             setStyle(node,'--ffr-y',heights[col]+'px');
             heights[col]+=slot.height;
