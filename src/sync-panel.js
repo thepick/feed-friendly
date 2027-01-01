@@ -116,7 +116,7 @@ function syncPanel(pane,send,dirty,showHistory=false,pilot=null) {
         exemptFeeds:'Exempt feeds',blockedFeeds:'Blocked feeds',allowedAccounts:'Allowed accounts',
         blockedAccounts:'Blocked accounts',users:'Blocked authors',allowUsers:'Allowed authors',
         subreddits:'Blocked subreddits',allowSubreddits:'Allowed subreddits',legacySubreddits:'Legacy subreddit matches',
-        enabled:'Enabled',maxNumOfColumns:'Maximum columns',minColumnWidth:'Minimum column width',
+        enabled:'Enabled',nativeOrder:'Keep original feed order',maxNumOfColumns:'Maximum columns',minColumnWidth:'Minimum column width',
         maxColumnWidth:'Maximum column width',maxContWidth:'Maximum content width',
         autoHideRSidebar:'Hide right sidebar',autoHideRSidebarFeedPages:'Hide sidebar on feed pages'};
     function conflictName(path){
@@ -132,6 +132,7 @@ function syncPanel(pane,send,dirty,showHistory=false,pilot=null) {
                 for(const key of new Set([...Object.keys(a),...Object.keys(b)])){
                     const name=key==='identities'?path:path?path+' · '+(labels[key]||key):labelFor[key];
                     if(key==='keywordExceptions')compare(a[key]||[],b[key]||[],name);
+                    else if(key==='nativeOrder')compare(!!a[key],!!b[key],name);
                     else compare(a[key],b[key],name);
                 }
                 return;
@@ -230,15 +231,14 @@ function syncPanel(pane,send,dirty,showHistory=false,pilot=null) {
                     differences(diff,r.choices.branch,r.choices[key]);
                 }
                 if(r.firstLayouts){
-                    const fields={enabled:'Enabled',maxNumOfColumns:'Maximum columns',minColumnWidth:'Minimum column width',
-                        maxColumnWidth:'Maximum column width',maxContWidth:'Maximum content width',
-                        autoHideRSidebar:'Hide right sidebar',autoHideRSidebarFeedPages:'Hide sidebar on feed pages'};
                     element(diff,'strong','First layout upload');
                     for(const site of siteNames){
                         const box=element(diff,'details');
                         element(box,'summary',labelFor[site]);
-                        for(const [name,value] of Object.entries(r.choices[key][site+'Layout']))
-                            element(box,'p',(fields[name]||name)+' · '+(typeof value==='boolean'?(value?'On':'Off'):String(value)));
+                        for(const [name,value] of Object.entries(r.choices[key][site+'Layout'])){
+                            if(name==='nativeOrder')continue;
+                            element(box,'p',(labels[name]||name)+' · '+(typeof value==='boolean'?(value?'On':'Off'):String(value)));
+                        }
                     }
                 }
             }else hintForCopy();
@@ -247,7 +247,13 @@ function syncPanel(pane,send,dirty,showHistory=false,pilot=null) {
             element(diff,'p',r.other?'The restored settings will sync as a new save.':'Creates a new copy of saved rules.','hint');
             if(pilot && !r.other){
                 element(diff,'strong','Saved rules to send');
-                const rules=state=>Object.fromEntries(Object.entries(state).filter(([key])=>r.layouts || !key.endsWith('Layout')));
+                const rules=state=>Object.fromEntries(Object.entries(state)
+                    .filter(([key])=>r.layouts || !key.endsWith('Layout'))
+                    .map(([key,value])=>{
+                        if(!key.endsWith('Layout'))return [key,value];
+                        const {nativeOrder,...portable}=value;
+                        return [key,portable];
+                    }));
                 differences(diff,rules(initialSettings()),rules(r.choices.device));
             }
         }

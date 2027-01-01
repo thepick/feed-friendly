@@ -14,6 +14,8 @@ function blueskyColumns(settings) {
     let grid = null, full = true, membership = false;
     const dirty = new Set();
     const metrics = new WeakMap();
+    const dates = new Map(), readDate = blueskyReader().chronology;
+    let placement = [];
     const ownStyles = new WeakMap();
     const sizes = new WeakMap();
     function setVariable(element, name, value) {
@@ -59,6 +61,7 @@ function blueskyColumns(settings) {
         columns.delete(row);
     }
     function releaseFeed() {
+        dates.clear();placement=[];
         if (grid) {
             resizeObserver.unobserve(grid.left);
             sizes.delete(grid.left);
@@ -175,6 +178,8 @@ function blueskyColumns(settings) {
     }
     function update(changed, reposition) {
         const {width, columnWidth, count, gap} = grid;
+        const chronological=count>1 && !settings.nativeOrder;
+        let reorder=reposition;
         // Separate width writes from height reads, including during a resize.
         const items = [];
         for (const row of changed) {
@@ -189,9 +194,19 @@ function blueskyColumns(settings) {
             const selector = '[style*="border-top-width"]';
             const border = posts[0]?.matches(selector) ? posts[0] : posts[0]?.querySelector(selector);
             const linked = Boolean(threadLink) || border?.style.borderTopWidth === '0px';
-            items.push({row, posts, card, linked});
+            let stamp;
+            if(chronological && posts.length===1 && !linked){
+                const date=readDate(posts[0]);
+                if(date){
+                    const cached=dates.get(date.id);
+                    stamp=cached?.time===date.time?cached:date;
+                    dates.set(date.id,stamp);
+                    if(dates.size>1024)dates.delete(dates.keys().next().value);
+                }
+            }
+            items.push({row, posts, card, linked,stamp});
         }
-        for (const {row,posts,card,linked} of items) {
+        for (const {row,posts,card,linked,stamp} of items) {
             const css = getComputedStyle(row);
             const marker = css.pointerEvents === 'none' && css.zIndex === '-1';
             const height = row.getBoundingClientRect().height;
@@ -199,17 +214,29 @@ function blueskyColumns(settings) {
                 (posts.length > 0 && posts.every(post => !post.offsetWidth || getComputedStyle(post).visibility === 'hidden'));
             const old = metrics.get(row);
             if (!old) resizeObserver.observe(row, {box:'border-box'});
-            if (old && old.height === height && old.skip === skip && old.card === card &&
-                old.linked === linked && old.marker === marker && (skip ||
+            const stable=old && old.skip===skip && old.card===card && old.linked===linked &&
+                old.marker===marker && old.stamp===stamp;
+            if(!stable)reorder=true;
+            if(old && old.stamp?.id!==stamp?.id)columns.delete(row);
+            if (stable && old.height === height && (skip ||
                 (row.style.getPropertyValue('--ffb-x') === old.x && row.style.getPropertyValue('--ffb-y') === old.y))) continue;
-            metrics.set(row, {height, skip, card, linked, marker});
+            metrics.set(row, {height, skip, card, linked, marker,stamp});
             reposition = true;
         }
         if (!reposition) return;
+        if(reorder){
+            const native=[...rows];
+            // Freeze both ends of a continuation so that a reply can never
+            // attach to a different parent when independent cards are sorted.
+            placement=chronological?arrivalOrder(native,(row,i)=>{
+                const item=metrics.get(row);
+                if(!item.skip && !item.marker && !metrics.get(native[i+1])?.linked)return item.stamp;
+            }):native;
+        }
         // Reuse measured sizes and stable column choices. Only write moved rows.
         const heights = Array(count).fill(0);
         let previousColumn = null;
-        for (const row of rows) {
+        for (const row of placement) {
             const item = metrics.get(row);
             const {card, linked, height, marker, skip} = item;
             if (skip) { columns.delete(row); previousColumn = null; continue; }
@@ -229,6 +256,10 @@ function blueskyColumns(settings) {
     }
     const observer = new MutationObserver(records => {
         for (const {target,attributeName,addedNodes} of records) {
+            if(['href','datetime','data-tooltip','aria-label'].includes(attributeName)){
+                if(settings.nativeOrder || !target.closest('.ffb-item'))continue;
+                if(attributeName!=='href' && !target.closest('a[href*="/post/"]'))continue;
+            }
             if (attributeName === 'style') {
                 if (ownStyles.get(target) === target.getAttribute('style')) continue;
                 // Restoring the same style later is a page edit, not our own write.
@@ -251,7 +282,7 @@ function blueskyColumns(settings) {
         }
         if (dirty.size || membership) queueFrame();
     });
-    observer.observe(root, {childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'aria-hidden']});
+    observer.observe(root, {childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'aria-hidden','href','datetime','data-tooltip','aria-label']});
     window.addEventListener('popstate', scheduleLayout);
     window.addEventListener('pageshow', scheduleLayout);
     window.addEventListener('resize', scheduleLayout);

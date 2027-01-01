@@ -2,7 +2,7 @@
 
 Filter posts on Reddit, Bluesky, Inoreader and X with local keyword, account and regular expression rules. Each site has its own layout controls.
 
-## Current source build 2027.1.1.1924
+## Current source build 2027.1.1.1952
 
 The settings page and toolbar popup follow the browser’s light or dark theme. Choose **Settings → Show sites** to keep only the sites you use in the menus. Check at least one site and click **Done**. This choice stays in the current browser profile and takes effect separately from **Save changes**. It does not disable filtering or remove rules, layouts or permissions. Backups and optional sync still cover all sites.
 
@@ -12,7 +12,14 @@ In the popup, **Review hidden posts** shows recent matches. The Reddit and X fee
 
 ### Feed behavior
 
-On [Reddit News](https://www.reddit.com/news/), multi-column mode places each incoming group of up to 30 dated posts newest first. A newer story can still appear below older ones when Reddit sends it later. The grid keeps the columns you chose and fills the shortest column. Keyboard navigation continues to follow Reddit’s original page order. Single-column mode, r/news and other feeds keep their usual order.
+**Show newer posts first in each batch** is on by default when you use multiple columns. To keep a site's original order, choose the site in **Settings → Layout**, clear that checkbox and save. Your column count and width stay the same. The choice stays on this device during sync. Manual backups include any opt-outs, so restore those backups with this build or later.
+
+New arrivals stay below groups you've already started reading. A newer story can appear below older ones at a group boundary. Dates affect visual placement only. Keyboard navigation follows the site's underlying order. Single-column views keep their original order.
+
+- **Reddit** groups up to 30 dated posts within each incoming section on Home, [News](https://www.reddit.com/news/), Popular, r/all, communities and custom feeds. Explicit sort URLs such as New, Top and Best, searches, profiles and Old Reddit keep their original order.
+- **Bluesky** groups up to 30 dated posts on Home, feeds and lists. Linked replies stay with their parent. Posts without a usable date keep their place.
+- **X** uses the timeline event ID on Following and Retweets. Each group spans up to two cards per column to limit movement when X replaces posts as you scroll.
+- **Inoreader** keeps your chosen reading order in magazine view. Use its built-in newest or oldest first setting.
 
 On X Home, posts fill the shortest column as you scroll. Filtered posts give up their space, and the badge counts each hidden post once during a feed session, even when X removes it and brings it back. Single videos are centered within the post. On wide screens, Search sits beside the timeline tabs and the other sidebar panels stay hidden.
 
@@ -108,7 +115,7 @@ The manifest limits injection to www.reddit.com, old.reddit.com, bsky.app, inore
 Build with Python 3 and Node.js. There is no package installation. Run these commands in the extracted source directory.
 
 ```powershell
-python build.py 2027.1.1.1924
+python build.py 2027.1.1.1952
 node --test test/*.test.cjs
 python test/ui.py
 python test/ui.py --dark
@@ -124,13 +131,14 @@ python test/incremental.py
 python test/offscreen.py
 python test/news.py
 python test/news_order.py
+python test/feed_order.py
 python test/export.py
 python test/export.py --dark
 ```
 
 Omit the version for a new Bangkok date and time. The XPI is under dist. The build checks JavaScript syntax, legacy display names, restricted network calls and the embedded Rust module digest. The optional UI test accepts a local backup filename as its sole argument for an additional import and saved-state comparison.
 
-To compare scrolling with build 1714, run `python test/scroll.py path/to/Feed-Friendly-2027.1.1.1714.xpi 6 newsgrid newsgridfilter newsgridbulk` after building the current version. The test alternates the builds on the same synthetic News feed, checks card geometry and filtering, and records timings and same-column age reversals in `dist/scroll.jsonl`. The bulk test replaces 120 posts with placeholders and restores them on a jump to the top.
+To compare scrolling with build 1714, run `python test/scroll.py path/to/Feed-Friendly-2027.1.1.1714.xpi 6 newsgrid newsgridfilter newsgridbulk populargrid populargridfilter populargridbulk` after building the current version. The test alternates the builds on identical synthetic feeds, checks card geometry and filtering, and records timings and same-column age reversals in `dist/scroll.jsonl`. The bulk test replaces 120 posts with placeholders and restores them on a jump to the top.
 
 The integration tests launch their own headless Zen process with an ephemeral profile. Set FEED_BROWSER to point to another compatible Firefox executable. Only the test process enables Marionette system access to navigate to its own extension pages. Never point it at a personal profile. The site harness substitutes loopback hosts and test routes in a temporary copy and leaves the packaged XPI untouched. No fixtures, automation or personal rules are in the XPI.
 

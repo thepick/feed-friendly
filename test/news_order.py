@@ -5,7 +5,7 @@ with session():
     go('about:blank')
     result=js("""const redditCSS=arguments[0],location=new URL('https://www.reddit.com/news/'),
         siteFor=(_,path)=>path.startsWith('/comments/')?null:'reddit';
-    """+Path('src/reddit-columns.js').read_text('utf8')+"""
+    """+Path('src/chronology.js').read_text('utf8')+Path('src/reddit-columns.js').read_text('utf8')+"""
     return (async()=>{
         document.body.innerHTML='<style>body{margin:0}shreddit-app,shreddit-feed,article,shreddit-post,faceplate-partial{display:block}article.ff-filtered{display:none!important}</style><shreddit-app><shreddit-feed><faceplate-partial method="get" slot="load-after" style="height:20px"></faceplate-partial></shreddit-feed></shreddit-app>';
         const feed=document.querySelector('shreddit-feed'),loader=feed.lastChild,bad=[];
@@ -88,9 +88,14 @@ with session():
         location.pathname='/news';grid.schedule();await settle();
         feed.style.width='720px';await settle();check('one column',all,1);
         feed.style.width='';await settle();check('wide',order);
-        for(const path of ['/r/news/','/r/news/new/','/r/popular/','/']){
+        for(const path of ['/r/news/','/r/popular/','/r/worldnews','/r/all/','/user/me/m/latest/','/']){
+            location.pathname=path;grid.schedule();await settle();check(path,order,3,false);
+        }
+        for(const path of ['/r/news/new/','/r/pics/top/','/search/','/r/news/search/','/user/abc/','/best/','/hot/','/new/']){
             location.pathname=path;grid.schedule();await settle();check(path,all,3,false);
         }
+        location.href='https://www.reddit.com/r/news/?sort=top';grid.schedule();await settle();
+        check('query sort',all,3,false);location.search='';
         location.pathname='/news/';
         const more=Array.from({length:34},(_,i)=>make(34-i));
         feed.replaceChildren(...more,loader);grid.schedule();await settle();

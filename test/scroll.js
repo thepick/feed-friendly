@@ -4,7 +4,7 @@
     const delay=ms=>new Promise(r=>setTimeout(r,ms));
     const next=()=>new Promise(r=>requestAnimationFrame(r));
     const times=[],late=[],hide=[],bad=[],added=new Map();
-    const cards=[],filtered=mode.includes('filter'),grid=mode.includes('grid'),news=mode.startsWith('news');
+    const cards=[],filtered=mode.includes('filter'),grid=mode.includes('grid'),news=/^(news|popular)/.test(mode);
     let layout,reader,recycledHidden=false;
     const bulk=mode.endsWith('bulk'),passes=[];
     const expect=i=>i%4===0 || i%13===0;
@@ -77,7 +77,7 @@
     const p95=a=>[...a].sort((a,b)=>a-b)[Math.ceil(a.length*.95)-1]||0;
     const summary=a=>[a.length,p95(a),Math.max(0,...a),a.reduce((x,y)=>x+y,0)];
     const out={ms:elapsed,gaps:times.filter(d=>d>100).length,frames:summary(times),p95:p95(late),max:Math.max(...late),
-        grid:summary(perf.grid),mut:summary(perf.mut),read:summary(perf.read),hide:summary(hide),bad};
+        grid:summary(perf.grid),sort:summary(perf.sort),mut:summary(perf.mut),read:summary(perf.read),hide:summary(hide),bad};
     for(const [i,card] of cards.entries()){
         if(card.classList.contains('ff-filtered')!==(filtered&&expect(i)))bad.push('unsettled '+i);
     }

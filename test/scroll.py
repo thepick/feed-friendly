@@ -24,12 +24,17 @@ def instrument(source,key):
     const [variant,mode]=window.location.hash.slice(1).split('-');
     if(variant!=='"""+key+"""')return;
     const location=new URL(mode.startsWith('news')?'https://www.reddit.com/news/':'https://www.reddit.com/r/popular/');
-    const perf={grid:[],mut:[],read:[]};
+    const perf={grid:[],mut:[],read:[],sort:[]};
     function timed(name,fn){const start=performance.now();try{return fn()}finally{perf[name].push(performance.now()-start)}}""")
     edit('frame = null; if (!closed) layout();',"frame = null; if (!closed) timed('grid',layout);")
     edit('const observer = new MutationObserver(records => {\n        if(arrivals && records.some',"const observer = new MutationObserver(records => timed('mut',()=>{\n        if(arrivals && records.some")
     edit('    });\n    function imageChanged(event)', '    }));\n    function imageChanged(event)')
     edit('card: findPost, read, remember, outgoing','card: findPost, read:n=>timed(\'read\',()=>read(n)), remember, outgoing')
+    if 'function feedOrder(' in code:
+        edit('function feedOrder(slots,prior,prefix){',"""function feedOrder(slots,prior,prefix){
+            return timed('sort',()=>computeOrder(slots,prior,prefix));
+        }
+        function computeOrder(slots,prior,prefix){""")
     start=code.rindex('loadCandidateWasm();')
     return code[:start]+Path('test/scroll.js').read_text(encoding='utf8')+'\n})();\n'
 with fixtures() as (fixture,base):
@@ -66,5 +71,5 @@ with fixtures() as (fixture,base):
             for mode in modes:
                 order=['base','new'] if i%2==0 else ['new','base']
                 rows={key:run(key,mode,i) for key in order}
-                if mode.startswith('news'):
+                if mode.startswith(('news','popular')):
                     assert rows['new']['reversals']<rows['base']['reversals'],rows

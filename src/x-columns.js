@@ -5,7 +5,7 @@ function xColumns(options,toast,recording=()=>false){
     const cell='data-ffx-cell',grid='data-ffx-grid';
     let scope=null,frame=null,closed=false,suspended=false,failed=false;
     let cells=new Set(),watched=new Set(),groups=[],width=0;
-    // Keep only geometry across virtual window changes, never detached nodes.
+    // Cache only geometry and date keys across virtual window changes.
     const slots=new Map(),base=document.createElement('style');
     document.documentElement.appendChild(base);
     let sampleFrame=null,reserveTimer=null,previous=new Map();
@@ -248,7 +248,37 @@ function xColumns(options,toast,recording=()=>false){
         let run=[],vacated;
         leading=trailing=false;
         function endRun(){
-            if(run.length)lines.push(run);
+            if(!run.length)return;
+            // X recycles a small window of rows. Keep displacement bounded to
+            // two rows of cards and leave its native measurement order intact.
+            const visual=options.nativeOrder?run:arrivalOrder(run,item=>item.stamp,count*2);
+            if(visual!==run){
+                visual.native=run;
+                for(const {stamp,key} of run){
+                    if(stamp && !stamp.registered){
+                        (stamp.batch.keys??=[]).push(key);
+                        stamp.registered=true;
+                    }
+                }
+                // The virtualizer drops a native prefix, which can include
+                // cards from the middle of the visual batch. Reserve only
+                // those missing slots until its last card leaves the window.
+                const head=run[0],keys=head.stamp?.batch.keys;
+                const cut=keys?.indexOf(head.key);
+                if(!lines.length && !leading && !head.vacated && cut>0){
+                    const absent=[];
+                    for(const key of keys.slice(0,cut)){
+                        const old=slots.get(key);
+                        if(!old || old.stamp?.batch!==head.stamp.batch || list.querySelector('[data-key="'+key+'"]'))break;
+                        absent.push({key,old,stamp:old.stamp,box:{height:old.height},reserve:0});
+                    }
+                    if(absent.length===cut){
+                        visual.padded=arrivalOrder([...absent,...run],item=>item.stamp,count*2);
+                        visual.padding=absent.reduce((sum,item)=>sum+item.old.share,0);
+                    }
+                }
+            }
+            lines.push(visual);
             run=[];
         }
         for(const row of list.children){
@@ -283,7 +313,15 @@ function xColumns(options,toast,recording=()=>false){
             const returning=old && prior?.article!==article;
             const reserve=returning?old.height:prior?.reserve||0;
             const until=returning?performance.now()+2500:prior?.until||0;
-            run.push({row,article,key,old,column:old?.column??0,reserve,until,vacated:run.length?null:vacated});
+            // The timeline event key represents the share on Retweets. The
+            // linked status and embedded quotes may be considerably older.
+            let stamp;
+            if(!options.nativeOrder && !thread && /^tweet-[1-9]\d{17,19}$/.test(key) &&
+                !article.matches('[data-promoted="true"],[data-pinned="true"]') &&
+                !article.querySelector('[data-testid="pinIndicator"],[data-promoted="true"]')){
+                stamp=old?.stamp || {time:BigInt(key.slice(6))};
+            }
+            run.push({row,article,key,stamp,old,column:old?.column??0,reserve,until,vacated:run.length?null:vacated});
         }
         endRun();
         for(const row of cells)if(!next.has(row))releaseCell(row);
@@ -328,11 +366,12 @@ function xColumns(options,toast,recording=()=>false){
         const now=performance.now();
         const count=scope.count;
         let floor=listTop,expires=Infinity;
-        for(const group of groups){
-            firstRun=group===groups[0];
-            const first=group[0],native=first.row.getBoundingClientRect();
-            let origin=Math.max(floor,native.top);
-            const next=first.row.nextElementSibling;
+        for(const visible of groups){
+            firstRun=visible===groups[0];
+            const group=visible.padded||visible;
+            const first=group[0],leader=(visible.native||visible)[0],native=leader.row.getBoundingClientRect();
+            let origin=Math.max(floor,native.top-(visible.padding||0));
+            const next=leader.row.nextElementSibling;
             if(first.old && next?.offsetHeight){
                 const delta=next.getBoundingClientRect().top-native.bottom;
                 if(delta < -4 || delta>24){
@@ -346,22 +385,23 @@ function xColumns(options,toast,recording=()=>false){
                             b.top<innerHeight && c.bottom>0 && !group.some(item=>{
                                 const top=anchors.get(item.key)+correction-y;
                                 return top<innerHeight && top+item.old?.height>0;
-                            }))origin=Math.max(floor,b.top-first.row.offsetHeight);
+                            }))origin=Math.max(floor,b.top-leader.row.offsetHeight-(visible.padding||0));
                     }
                 }
             }
             // On forward scroll the first remaining item may have had
             // neighbors above or below its own native top in other columns.
-            const partial=firstRun && !leading && first.row.dataset.index!=='0' && origin-listTop>2;
-            const seed=first.vacated || first.old;
+            const partial=firstRun && !leading && leader.row.dataset.index!=='0' && origin-listTop>2;
+            const seed=leader.vacated || first.old;
             const heights=partial && seed
                 ?seed.offsets.map(d=>Math.max(floor,origin+d)):Array(count).fill(origin);
             // A late image above the viewport must not push its column
             // down or cause the shared anchor to pull the others up.
-            const index=partial && !trailing && !first.vacated
+            const index=partial && !trailing && !leader.vacated
                 ?group.findIndex(item=>anchors.has(item.key)):-1;
             const growth=Array(count).fill(0);
             for(const item of group){
+                if(!item.row)continue;
                 // Keep the unshifted article origin relative to this list.
                 // Native transform updates and remounts always take the full path.
                 if(!resized || resized.has(item.article) || !item.box){
@@ -380,7 +420,7 @@ function xColumns(options,toast,recording=()=>false){
             // Restore each column independently on reverse scroll. If X
             // prepends an unknown or changed card, its old column starts
             // can no longer describe where the surviving posts belong.
-            if(index>0 && group[index].old){
+            if(index>0 && !visible.padded && group[index].old){
                 const added=Array(count).fill(0);
                 let span=0;
                 for(let i=0;i<index;i++){
@@ -404,7 +444,7 @@ function xColumns(options,toast,recording=()=>false){
                 const top=heights[c]-growth[c];
                 if(top>=floor && top+correction<=0)heights[c]=top;
             }
-            first.vacated=null;
+            leader.vacated=null;
             let cursor=origin;
             for(const item of group){
                 const {key,row,box}=item;
@@ -417,7 +457,7 @@ function xColumns(options,toast,recording=()=>false){
                 const column=saved===undefined || (!partial && heights[shortest]===origin && heights[saved]>origin)
                     ?shortest:saved;
                 const top=heights[column],docTop=top+y;
-                const slot={column,height,origin:cursor-listTop,offsets:heights.map(h=>h-cursor)};
+                const slot={column,height,stamp:item.stamp,origin:cursor-listTop,offsets:heights.map(h=>h-cursor)};
                 item.column=column;
                 item.old=slot;
                 slots.delete(key);slots.set(key,slot);
@@ -426,7 +466,9 @@ function xColumns(options,toast,recording=()=>false){
                 // articles. The last item covers the tallest remaining tail.
                 const share=item===group.at(-1)?Math.max(1,Math.ceil(Math.max(...heights)-cursor))
                     :Math.ceil((height+gap)/count);
+                slot.share=share;
                 cursor+=share;
+                if(!row)continue;
                 if(firstRun){
                     start=Math.min(start??Infinity,top);
                     paintEnd=Math.max(paintEnd,top+box.height);
@@ -469,7 +511,7 @@ function xColumns(options,toast,recording=()=>false){
         // adjacent pair inside the new window only when no card is visible.
         if(!leading && !trailing && (paintEnd+correction<=0 || start+correction>=innerHeight)){
             let prior;
-            for(const item of groups[0]){
+            for(const item of groups[0].native||groups[0]){
                 const b=item.row.getBoundingClientRect();
                 if(prior && b.height>2 && prior.height>2 && Math.abs(b.top-prior.bottom)<=4 &&
                     b.bottom>0 && prior.top<innerHeight){

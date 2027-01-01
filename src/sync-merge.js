@@ -3,7 +3,15 @@ const syncRules = ['shared', ...siteNames];
 const syncLayouts = siteNames.map(site=>site+'Layout');
 
 function syncFields(state, keys) {
-    return Object.fromEntries(keys.map(key=>[key, state[key]]));
+    return Object.fromEntries(keys.map(key=>{
+        // Keep the ordering switch local so older devices can still read
+        // layout sync documents and continue syncing their filter rules.
+        if(keys===syncLayouts && state[key].nativeOrder){
+            const {nativeOrder,...portable}=state[key];
+            return [key,portable];
+        }
+        return [key,state[key]];
+    }));
 }
 function syncDocument(local, layouts=false, previous=null) {
     const state=validatedSettings(local);
@@ -14,6 +22,7 @@ function syncDocument(local, layouts=false, previous=null) {
 }
 function syncSettings(doc, local, layouts=false) {
     const state={...doc.rules,...(layouts && doc.layouts || syncFields(local,syncLayouts))};
+    for(const key of syncLayouts)if(local[key].nativeOrder)state[key]={...state[key],nativeOrder:true};
     return validatedSettings(state);
 }
 function parseSync(text) {

@@ -1,7 +1,7 @@
 """Supply a previous XPI to compare JS height reads using the current CSS."""
 from zen import *
 
-code=Path('src/reddit-columns.js').read_text('utf8')
+code=Path('src/chronology.js').read_text('utf8')+Path('src/reddit-columns.js').read_text('utf8')
 css=Path('src/reddit-columns.css').read_text('utf8')
 variants={'current':code}
 if len(sys.argv)>1:

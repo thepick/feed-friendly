@@ -4,7 +4,7 @@ with session():
     size(1820,980)
     go('about:blank')
     data=js("""const redditCSS=arguments[0],siteFor=()=>'reddit';
-    """+Path('src/reddit-columns.js').read_text('utf8')+"""
+    """+Path('src/chronology.js').read_text('utf8')+Path('src/reddit-columns.js').read_text('utf8')+"""
     return (async()=>{
       document.body.innerHTML='<style>body{margin:0}shreddit-app,shreddit-feed,article,shreddit-post{display:block}article{padding:7px;border:1px solid} .ff-filtered{display:none!important}</style><shreddit-app><shreddit-feed></shreddit-feed></shreddit-app>';
       const feed=document.querySelector('shreddit-feed'),cards=[];

@@ -1,15 +1,27 @@
 // One canonical record. Only the background script writes it.
 // Keep v6 state readable when a temporary installation unloads. Older builds
-// ignore the sibling list. New builds rejoin it before validation and export.
+// ignore sibling lists. New builds rejoin them before validation and export.
+const orderingLayouts=['redditLayout','blueskyLayout','xLayout'];
 function storedRecord(record){
-    const {keywordExceptions,...shared}=record.state.shared;
-    if(!keywordExceptions)return record;
-    return {revision:record.revision,state:{...record.state,shared},keywordExceptions};
+    const state={...record.state},saved={revision:record.revision,state};
+    const {keywordExceptions,...shared}=state.shared;
+    if(keywordExceptions){state.shared=shared;saved.keywordExceptions=keywordExceptions;}
+    for(const name of orderingLayouts){
+        if(!state[name].nativeOrder)continue;
+        (saved.nativeLayouts??=[]).push(name);
+        const {nativeOrder,...layout}=state[name];
+        state[name]=layout;
+    }
+    return saved;
 }
 function unpackRecord(record){
-    if(record.keywordExceptions===undefined)return record;
-    const shared={...record.state.shared,keywordExceptions:record.keywordExceptions};
-    return {revision:record.revision,state:{...record.state,shared}};
+    const state={...record.state};
+    if(record.keywordExceptions!==undefined)state.shared={...state.shared,keywordExceptions:record.keywordExceptions};
+    for(const name of record.nativeLayouts??[]){
+        if(!orderingLayouts.includes(name))throw Error('Unknown saved layout.');
+        state[name]={...state[name],nativeOrder:true};
+    }
+    return {revision:record.revision,state};
 }
 async function readSettings(){
     const {preferences}=await browser.storage.local.get('preferences');

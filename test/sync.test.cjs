@@ -3,12 +3,34 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const source=name=>fs.readFileSync(__dirname+'/../'+name+'.js','utf8');
 const api=Function(['lists','matcher','patterns','backup','reddit','bluesky','inoreader','x','x-rules','sites','engine','layout','settings','sync-merge','sync']
-    .map(name=>source('src/'+name)).join('\n')+'\n'+source('test/sync-fixture')+
-    '\nreturn {initialSettings,syncDocument,syncSettings,parseSync,mergeSync,makeSync,labDrive};')();
+    .map(name=>source('src/'+name)).join('\n')+'\n'+source('src/storage')+'\n'+source('test/sync-fixture')+
+    '\nreturn {initialSettings,syncDocument,syncSettings,parseSync,mergeSync,makeSync,labDrive,storedRecord,unpackRecord,validatedSettings};')();
 const {initialSettings:empty,syncDocument:doc,parseSync,mergeSync:merge}=api;
 const clone=structuredClone;
 const rules=(...words)=>{const s=empty();s.shared.blocklist=words;return s;};
 const text=s=>JSON.stringify(doc(s,true));
+test('site order opt-outs round trip locally and stay out of shared sync documents',()=>{
+    const original=empty(),state=clone(original);
+    for(const name of ['reddit','bluesky','x']){
+        const key=name+'Layout';
+        assert.equal(original[key].nativeOrder,undefined);
+        state[key].nativeOrder=true;
+        const record={revision:1,state},stored=api.storedRecord(record);
+        assert.deepEqual(stored.state,original);
+        assert.deepEqual(api.unpackRecord(stored),record);
+        assert.deepEqual(api.validatedSettings(clone(state)),state);
+        assert.equal(text(state),text(original));
+        assert.deepEqual(api.syncSettings(parseSync(text(original)),state,true),state);
+        assert.deepEqual(merge(doc(original,true),state,doc(original,true),true).state,state);
+        assert.deepEqual(api.syncSettings(doc(original),state,false),state);
+        for(const bad of ['yes',0,false,null]){
+            const invalid=clone(state);invalid[key].nativeOrder=bad;
+            assert.throws(()=>doc(invalid,true));
+        }
+    }
+    state.inoreaderLayout.nativeOrder=true;
+    assert.throws(()=>doc(state,true));
+});
 function fixture(seed=empty()){
     const f={now:0,writes:0,cloud:{version:1,text:seed?text(seed):null,days:30,history:[]}};
     const drive=f.drive=api.labDrive('a',async()=>clone(f.cloud),async s=>{f.writes++; f.cloud=s;},()=>f.now);

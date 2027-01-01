@@ -33,7 +33,7 @@ files['LICENSE.txt']=read(Path('LICENSE.txt'))
 files['worker.js']=read(src/'patterns.js').split('function patternQueue')[0]+'\npatternWorker();'
 files['background.js']=bundle(common+modules('worker-host reddit-response background'))
 files['options.js']=bundle(common+modules('controls keywords sources backup-panel validation options'))
-files['content.js']=bundle(css+common+modules('worker-port reddit-session reddit-arrivals feed x-feed x-search x-width x-columns x-app reddit-columns bluesky-columns controls history actions check adapter-check response-log reddit-motion diagnostics app')+"\nloadCandidateWasm();\nstartFeedFriendly('"+version+"');")
+files['content.js']=bundle(css+common+modules('chronology worker-port reddit-session reddit-arrivals feed x-feed x-search x-width x-columns x-app reddit-columns bluesky-columns controls history actions check adapter-check response-log reddit-motion diagnostics app')+"\nloadCandidateWasm();\nstartFeedFriendly('"+version+"');")
 (out/'feed-friendly.core.js').write_text(bundle(common+'\nreturn {ready:loadCandidateWasm(),createEngine,importDraft,initialSettings,validatedSettings,effectiveRules};'),encoding='utf-8')
 for n,s in files.items():
  assert not re.search(r'Feed[ -]?Filter|GM_\w+|apiKey|XMLHttpRequest|sendBeacon|\bfetch\s*\(|\bunsafeWindow|127\.0\.0\.1',s.replace(payload,'')),n

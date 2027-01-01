@@ -6,7 +6,8 @@ function otherColumns(){
 // Settings are shared, positions are controlled by the active site.
 function layoutOptions(values, hostname) {
     if(hostname==='x.com'){
-        backupFields(values,['enabled','maxNumOfColumns','minColumnWidth'],'X layout');
+        backupFields(values,['enabled','maxNumOfColumns','minColumnWidth','nativeOrder'],'X layout');
+        if('nativeOrder' in values && values.nativeOrder!==true)throw Error('Invalid X ordering preference.');
         const result=Object.assign({enabled:false,maxNumOfColumns:2,minColumnWidth:280},values);
         if(typeof result.enabled!=='boolean')throw Error('Invalid X layout setting.');
         if(!Number.isInteger(result.maxNumOfColumns)||result.maxNumOfColumns<2||result.maxNumOfColumns>4)
@@ -26,6 +27,7 @@ function layoutOptions(values, hostname) {
     result.enabled = values.enabled === true && (hostname === 'www.reddit.com' || hostname === 'bsky.app' || siteHost(hostname)==='inoreader');
     result.autoHideRSidebar = values.autoHideRSidebar === true;
     result.autoHideRSidebarFeedPages = !result.autoHideRSidebar && values.autoHideRSidebarFeedPages === true;
+    if(values.nativeOrder===true && (hostname==='www.reddit.com'||hostname==='bsky.app'))result.nativeOrder=true;
     return result;
 }
 

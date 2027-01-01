@@ -209,5 +209,20 @@ function blueskyReader() {
         }
         return true;
     }
-    return {selector: POST_CANDIDATES, card: getPostContainer, read: getPostData};
+    // Only the author's own timestamp link can date a card. Relative labels
+    // and dates inside text or quote embeds are not reliable ordering keys.
+    function chronology(post){
+        if(post.querySelector('[data-testid="repostReason"],[data-testid="postContext"],[data-testid="pinnedPost"],[aria-label^="Reposted by "]'))return;
+        const author=declaredPostAuthor(post);
+        for(const link of post.querySelectorAll('a[href*="/post/"]')){
+            if(!ownElement(link,post))continue;
+            const raw=(link.querySelector('time[datetime]')?.dateTime || link.dataset.tooltip || link.getAttribute('aria-label') || '').trim().replace(/\s+/g,' ');
+            if(!/^(?:\d{4}-\d\d-\d\dT|[a-z]+ \d{1,2}, \d{4} at \d{1,2}:\d\d(?: [AP]M)?$)/i.test(raw))continue;
+            const identity=parsePostURL(link.getAttribute('href'));
+            if(!identity || (author && author!==identity.author))continue;
+            const time=Date.parse(raw.replace(' at ',' '));
+            if(Number.isFinite(time))return {id:identity.url,time};
+        }
+    }
+    return {selector: POST_CANDIDATES, card: getPostContainer, read: getPostData,chronology};
 }

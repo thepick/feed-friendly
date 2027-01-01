@@ -7,6 +7,7 @@ interface RedditGridSettings {
     minColumnWidth: number
     maxColumnWidth: number
     maxContWidth: number
+    nativeOrder?: boolean
     autoHideRSidebar?: boolean
     autoHideRSidebarFeedPages?: boolean
 }

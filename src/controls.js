@@ -197,9 +197,20 @@ function patternEditor(parent,site,draft,redraw,view,jump,visible) {
 }
 function layoutEditor(parent,model,site) {
     element(parent,'h2',labelFor[site]+' layout');
+    function ordering(){
+        checkbox(parent,'Show newer posts first in each batch',!model.nativeOrder,on=>{
+            if(on)delete model.nativeOrder;
+            else model.nativeOrder=true;
+        });
+        const detail=site==='reddit'?'Works on Home, News, Popular, communities and custom feeds. Your sort choices take priority.':
+            site==='x'?'Uses timeline order for repost dates. Conversations stay together.':
+            'Threads stay together. Posts without a reliable date keep their place.';
+        element(parent,'p',detail+' This setting applies to multiple columns on this device.','hint');
+    }
     if(site==='x'){
         element(parent,'p','On Following and Retweets, Search moves beside the tabs when it fits. Narrow screens keep one column.','hint');
         checkbox(parent,'Use multi-column layout',model.enabled,v=>model.enabled=v);
+        ordering();
         const grid=element(parent,'div',null,'columns');
         selectField(grid,'Maximum columns',{2:'2 columns',3:'3 columns',4:'4 columns'},String(model.maxNumOfColumns),v=>model.maxNumOfColumns=Number(v));
         const width=field(grid,'Minimum column width (px)',model.minColumnWidth,v=>model.minColumnWidth=Number(v),'number');
@@ -208,7 +219,7 @@ function layoutEditor(parent,model,site) {
         return;
     }
     if(site==='inoreader'){
-        element(parent,'p','Columns apply to magazine view. Tile and list views keep their Inoreader layout.','hint');
+        element(parent,'p','Columns apply to magazine view. Choose Newest first or Oldest first in Inoreader. Feed Friendly keeps that order.','hint');
         checkbox(parent,'Use multi-column magazine layout',model.enabled,v=>model.enabled=v);
         const grid=element(parent,'div',null,'columns');
         const count=field(grid,'Maximum columns',model.maxNumOfColumns,v=>model.maxNumOfColumns=Number(v),'number');
@@ -218,6 +229,7 @@ function layoutEditor(parent,model,site) {
     }
     element(parent,'p',site==='reddit'?'Columns apply to modern Reddit. Old Reddit keeps its native layout.':'Columns adapt to the feed width. Narrow screens keep the native layout.','hint');
     checkbox(parent,'Use multi-column layout',model.enabled,v=>model.enabled=v);
+    ordering();
     const grid=element(parent,'div',null,'columns');
     const labels={maxNumOfColumns:'Maximum columns',minColumnWidth:'Minimum column width (px)',maxColumnWidth:'Maximum column width (px)',maxContWidth:'Non-feed width (px)'};
     for(const key of Object.keys(labels)){
