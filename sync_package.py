@@ -42,7 +42,7 @@ def assemble(xpi,target,*,dropbox):
         assert files[name].count(marker)==1,marker
         files[name]=files[name].replace(marker,code+marker)
     insert('options.html','<details id="extra">','<button data-view="Sync"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 0 1 14-4l2 3m0-5v5h-5M20 14a8 8 0 0 1-14 4l-2-3m0 5v-5h5"/></svg>Sync</button>')
-    insert('options.js',"if(view==='Keywords'){","""if(view==='Sync'){
+    insert('options.js',"// Optional sync view","""if(view==='Sync'){
         return syncPanel(pane,async(command,params)=>{
             const reply=await browser.runtime.sendMessage({op:'syncLab',command,...params});
             if(!reply)throw Error('Feed Friendly did not respond. Reopen Settings and try again.');

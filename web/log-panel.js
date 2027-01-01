@@ -5,6 +5,7 @@ function setupLogPanel(){
         clearTimeout(poll);
         if(data.active && !confirmClear && $('diagnostics').open)poll=setTimeout(refresh,2500);
         $('log').hidden=data.privateTab;
+        $('recordNotice').hidden=!data.active || data.privateTab || data.failed;
         $('recording').textContent=data.privateTab?'Private tab':data.failed?'Unavailable':data.active?'Recording':'Off';
         $('record').checked=data.active;
         $('recordLabel').textContent='Record on '+$('site').textContent;

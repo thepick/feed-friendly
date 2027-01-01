@@ -97,7 +97,7 @@ function listBox(parent,title,model,key,example,position,target) {
     }else if(position)input.scrollTop=position.scroll||0;
     return flush;
 }
-function patternEditor(parent,site,draft,redraw,view,jump) {
+function patternEditor(parent,site,draft,redraw,view,jump,visible) {
     const scopes={shared:'All sites'};
     for(const key of siteNames)scopes[key]=labelFor[key]+' only';
     const rows=[];
@@ -119,13 +119,16 @@ function patternEditor(parent,site,draft,redraw,view,jump) {
         next.focus({preventScroll:true});
         next.scrollIntoView({block:'nearest'});
     }
-    element(parent,'p','New patterns start disabled on all sites. Enter the expression without slashes. Whitelist matches win.','hint');
+    element(parent,'p','New patterns start disabled on all sites. Enter the expression without slashes. Allow rules take priority.','hint');
     const warning=element(parent,'p','','hint error');
     warning.hidden=true;
     rows.forEach(({scope,rule,index},position)=>{
         const line=element(parent,'div',null,'rule');
         element(line,'strong','#'+(position+1)+(rule.name?' · '+rule.name:''),'rule-name');
-        const menu=selectField(line,'Applies to',scopes,scope,next=>{
+        // An existing hidden-site rule keeps its target and remains editable.
+        const choices={shared:scopes.shared};
+        for(const key of siteNames)if(visible.includes(key)||scope===key)choices[key]=scopes[key];
+        const menu=selectField(line,'Applies to',choices,scope,next=>{
             if(!Object.prototype.hasOwnProperty.call(patternFields(next),rule.field) || (next==='bluesky' && rule.field==='subreddit')){
                 menu.value=scope;
                 warning.hidden=false;
@@ -165,7 +168,7 @@ function patternEditor(parent,site,draft,redraw,view,jump) {
     const fold=element(parent,'details');
     element(fold,'summary','Test patterns');
     const demo=element(fold,'div',null,'stack note');
-    selectField(demo,'Test on',Object.fromEntries(siteNames.map(k=>[k,labelFor[k]])),site,k=>{
+    selectField(demo,'Test on',Object.fromEntries(visible.map(k=>[k,labelFor[k]])),site,k=>{
         site=k;status.textContent=description();
     });
     const sample=field(demo,'Sample text',view.regexSample||'',text=>{view.regexSample=text;});

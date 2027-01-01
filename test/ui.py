@@ -24,8 +24,8 @@ def measure():
         if data['w']>650:assert a[1:]==b[1:] and a[0]<b[0]
         else:assert a[0]==b[0] and b[1]>=a[1]+a[3]
 def rules():
-    field('[aria-label=Blocklist]','weather\nflash sale\ntransfer rumors\nweekend roundup\nticket giveaway\ncoupon code\nmovie spoilers\nseason finale')
-    field('[aria-label=Whitelist]','science\nlocal library\ncommunity garden')
+    field('[aria-label=Block]','weather\nflash sale\ntransfer rumors\nweekend roundup\nticket giveaway\ncoupon code\nmovie spoilers\nseason finale')
+    field('[aria-label^=Always]','science\nlocal library\ncommunity garden')
     view('Regex');query("btn('Add pattern').click()")
     field('.rule textarea','(');click('.rule input');click('#save')
     wait("document.querySelector('#status').classList.contains('error')")
@@ -56,13 +56,14 @@ def smoke(dark=False):
         wait('document.querySelector("#status").classList.contains("error")')
         assert store()==1
         view('Keywords')
-        query("q('.exceptions').open=true")
-        wait('document.querySelector(".exceptions textarea")')
-        query("q('.segment button:last-child').click()")
-        field('.exceptions textarea','draft for x')
+        click('.site-tabs [data-site=x]')
+        field('.keywords textarea','draft for x')
+        click('.site-tabs [data-site=shared]')
+        assert query("return q('.keywords textarea').value.startsWith('weather')")
+        click('.site-tabs [data-site=x]')
         click('#save');wait("!document.querySelector('#save').inert")
         assert store()==2
-        assert query("return q('.exceptions textarea')?.value")=='draft for x'
+        assert query("return q('.keywords textarea')?.value")=='draft for x'
         click('#undo');wait("!document.querySelector('#save').inert")
         assert store()==3
         view('Backups')
@@ -84,7 +85,8 @@ def smoke(dark=False):
             print('Saved backup identical after reload')
         # One winning revision and a competing writer, while a tab has an unsaved edit.
         view('Keywords')
-        field('[aria-label=Whitelist]','unsaved draft')
+        click('.site-tabs [data-site=shared]')
+        field('[aria-label^=Always]','unsaved draft')
         before=store()
         pair=js("""return browser.storage.local.get('preferences').then(({preferences:p})=>Promise.all(['one','two'].map(v=>{
             const state=structuredClone(p.state);state.shared.allowlist=[v];
@@ -92,7 +94,7 @@ def smoke(dark=False):
         })))""")
         wait("document.querySelector('#save').disabled")
         assert sorted(pair)==['conflict','saved'] and store()==before+1
-        assert query("return q('[aria-label=Whitelist]').value")=='unsaved draft'
+        assert query("return q('[aria-label^=Always]').value")=='unsaved draft'
         assert query("return q('#reset').innerText")=='Reload'
         print('Racing saves reject one writer and retain local draft.')
         # Use a separate temporary tab so we never discard the pending draft.

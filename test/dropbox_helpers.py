@@ -90,6 +90,7 @@ def switch(z,tab):z.rpc('WebDriver:SwitchToWindow',handle=tab)
 def tabs(z):return z.rpc('WebDriver:GetWindowHandles')
 
 def prefs(z):
+    z.wait("document.querySelector('.sync-prefs')")
     z.js("document.querySelector('.sync-prefs').open=true")
 
 def outcome(z,title):

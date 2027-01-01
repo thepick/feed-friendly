@@ -1,10 +1,18 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Feed Friendly</title>
 <link rel="stylesheet" href="base.css"><link rel="stylesheet" href="popup.css"><script defer src="export.js"></script><script defer src="log-panel.js"></script><script defer src="popup.js"></script></head>
 <body><header class="brand"><img src="mark.svg" width="32" height="32" alt="">Feed Friendly</header>
-<main><h1 id="site">Checking this tab…</h1><p class="hint" id="state" role="status"></p>
-<div id="tools" hidden><button id="history">Hidden posts <span id="count"></span></button>
-<button id="toggle">Pause in this tab</button></div>
+<main><h1 id="site">Checking this tab…</h1><div class="hint" role="status" id="status"><span id="state"></span> <span id="total" hidden><span id="count"></span> <span id="unit"></span> hidden.</span></div>
+<div id="tools" hidden><button class="primary" id="history">Review hidden posts <svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.85" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+<button id="toggle"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.85" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span id="toggleLabel">Pause in this tab</span></button></div>
 <button id="columns" hidden>Retry X columns</button>
+<button id="backups" hidden>Import a backup</button>
+</main>
+<footer>
+<button id="options"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="1.85" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 3l-.5 2-2 1L5 5.5 3 9l1.5 1.5v3L3 15l2 3.5 2.5-.5 2 1 .5 2h4l.5-2 2-1 2.5.5 2-3.5-1.5-1.5v-3L21 9l-2-3.5-2.5.5-2-1L14 3z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>Settings</button>
+<span id="recordNotice" role="status" hidden>Recording</span>
+<button id="more" aria-expanded="false" aria-controls="extras"><svg width="20" height="20" viewBox="0 0 24 24" stroke-width="3.5" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M5 12h.1M12 12h.1M19 12h.1"/></svg>More</button>
+</footer>
+<section id="extras" hidden>
 <details id="export"><summary>Export hidden posts</summary>
 <div class="choices">
 <label>From<select id="scope"><option value="current">Current tab</option><option value="all">All open feed tabs</option></select></label>
@@ -25,5 +33,4 @@
 </section>
 <small id="report"></small>
 <button id="check" hidden>Check this feed</button></details>
-</main><footer><button class="primary" id="options">Open settings</button>
-<button id="backups" hidden>Import a backup</button></footer></body></html>
+</section></body></html>

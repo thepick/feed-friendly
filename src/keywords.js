@@ -1,73 +1,80 @@
-// Keep the universal lists visible. Each site's exceptions have independent paging.
-function keywordEditor(pane,site,draft,view,editors,flush,jump,redraw){
-    const local=view.local||site;
-    const heading=element(pane,'div',null,'row');
-    element(heading,'h2','Keyword rules');
-    element(pane,'p','Shared across Reddit, Bluesky, Inoreader and X. Enter one word or phrase per line. A whitelist match keeps the post visible.','hint');
-    function lists(parent,name){
-        const grid=element(parent,'div',null,'columns');
-        const places=view[name]||(view[name]={blocklist:{},allowlist:{}});
-        for(const key of ['blocklist','allowlist']){
-            const block=key==='blocklist';
-            const label=(name==='shared'?'':labelFor[name]+' ')+(block?'Blocklist':'Whitelist');
-            editors.push(listBox(grid,label,draft[name],key,block?'Add words or phrases…':'Add exceptions…',
-                places[key],jump && jump.name===name && jump.key===key?jump.index:null));
-        }
-        grid.addEventListener('input',clear,true);
-    }
-    lists(pane,'shared');
-
-    const extra=element(pane,'details',null,'exceptions');
-    extra.open=!!view.expanded || !!(jump && jump.name!=='shared');
-    element(extra,'summary','Site-specific rules');
-    const area=element(extra,'div',null,'stack');
-    const segment=element(area,'div',null,'segment');
-    segment.setAttribute('role','group');segment.setAttribute('aria-label','Edit site-specific rules');
-    for(const name of siteNames){
-        const button=action(segment,labelFor[name],()=>{
-            if(local===name)return;
-            view.local=view.testSite=name;redraw();
-            pane.querySelector('.segment [aria-pressed=true]').focus();
+// Only the active pair is mounted. listBox retains paging independently per scope.
+function keywordEditor(pane,site,draft,view,editors,flush,jump,redraw,visible){
+    const scope=view.keywordScope;
+    element(pane,'h2','Keywords');
+    const tabs=element(pane,'div',null,'site-tabs');
+    tabs.setAttribute('role','group');
+    tabs.setAttribute('aria-label','Edit keywords for');
+    for(const name of ['shared',...visible]){
+        const button=action(tabs,labelFor[name],()=>{
+            if(scope===name)return;
+            view.keywordScope=name;
+            if(name!=='shared')view.testSite=name;
+            redraw();
+            pane.querySelector('.site-tabs [aria-pressed=true]').focus();
         });
-
-        button.setAttribute('aria-pressed',String(local===name));
+        button.dataset.site=name;
+        button.setAttribute('aria-pressed',String(scope===name));
     }
-    element(area,'p','To limit a shared rule, cut it from All sites and paste it below. Save both edits together.','hint');
-    if(extra.open)lists(area,local);
-    extra.ontoggle=()=>{
-        if(extra.isConnected && extra.open && !area.querySelector('.columns'))lists(area,local);
-    };
+    const shared=scope==='shared';
+    element(pane,'p',(shared?'These rules apply to all four sites.':'These rules apply only to '+labelFor[scope]+'.')+
+        ' Enter one word or phrase per line.','hint scope');
+    const grid=element(pane,'div',null,'columns keywords');
+    const places=view[scope]||(view[scope]={blocklist:{},allowlist:{}});
+    for(const key of ['blocklist','allowlist']){
+        const block=key==='blocklist';
+        editors.push(listBox(grid,block?'Block':'Always allow',draft[scope],key,
+            block?'Words to hide…':'Exceptions…',places[key],jump?.key===key?jump.index:null));
+    }
+    grid.addEventListener('input',clear,true);
+
     const test=element(pane,'details',null,'tester');
-    test.open=!!view.open;
-    element(test,'summary','Test keywords');
-    const sample=element(test,'div',null,'stack');
-    let testSite=view.testSite||site;
-    selectField(sample,'Test on',Object.fromEntries(siteNames.map(key=>[key,labelFor[key]])),testSite,next=>{view.testSite=testSite=next;clear();});
-    const input=field(sample,'Sample text',view.sample||'',clear);
-    const answer=element(sample,'div',null,'hint keyword-result');
+    test.open=view.open??true;
+    element(test,'summary','Test a headline');
+    const row=element(test,'div',null,'trial');
+    let testSite=shared?(visible.includes(view.testSite)?view.testSite:site):scope;
+    if(shared){
+        selectField(row,'Test on',Object.fromEntries(visible.map(k=>[k,labelFor[k]])),
+            testSite,next=>{view.testSite=testSite=next;clear();});
+    }
+    const input=element(row,'input');
+    input.setAttribute('aria-label','Sample text');
+    input.placeholder='Paste a headline or post';
+    input.value=view.sample||'';
+    input.oninput=clear;
+    const run=action(row,'Test',check);
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)run.click();};
+    const answer=element(test,'div',null,'keyword-result');
     answer.setAttribute('role','status');
-    const links=element(sample,'div',null,'pack keyword-result');
+    const links=element(test,'div',null,'pack keyword-result');
     function clear(){answer.textContent='';links.replaceChildren();}
-    editors.push(()=>{view.expanded=extra.open;view.scroll=pane.scrollTop;view.sample=input.value;view.open=test.open;});
-    if(!jump)pane.scrollTop=view.scroll||0;
-    action(sample,'Check keywords',()=>{
+    editors.push(()=>{view.sample=input.value;view.open=test.open;});
+    function check(){
         flush();clear();
+        if(!input.value.trim()){
+            answer.textContent='Enter some text to test.';
+            input.focus();
+            test.scrollIntoView({block:'nearest'});
+            return;
+        }
         try {
             const lists=effectiveRules(draft,testSite);
-            const yes=matchBlock(input.value,compileRules(lists.allowlist),testSite);
-            const key=yes?'allowlist':'blocklist';
-            const term=yes||matchBlock(input.value,compileRules(lists.blocklist),testSite);
-            if(!term){answer.textContent='Visible · no keyword matches';return;}
-            const title=yes?'whitelist':'blocklist';
-            const origins=[];
-            for(const name of [testSite,'shared']){
-                const index=draft[name][key].findIndex(value=>value.trim().toLowerCase()===term);
-                if(index<0)continue;
-                const label=(name===testSite?labelFor[testSite]:'shared')+' '+title;
-                origins.push(label);
-                action(links,'Show '+label,()=>{if(name!=='shared')view.local=name;redraw({name,key,index});});
+            const allow=matchBlock(input.value,compileRules(lists.allowlist),testSite);
+            const block=matchBlock(input.value,compileRules(lists.blocklist),testSite);
+            const key=allow?'allowlist':'blocklist',term=allow||block;
+            const result=element(answer,'strong',(!allow&&block?'Hidden':'Visible')+' on '+labelFor[testSite]+'. ');
+            if(!term)answer.append('No keyword matched.');
+            else{
+                answer.append(allow&&block?'“'+allow+'” is allowed, so the block on “'+block+'” doesn’t apply.':
+                    '“'+term+'” is '+(allow?'allowed.':'blocked.'));
+                for(const name of [testSite,'shared']){
+                    const index=draft[name][key].findIndex(value=>value.trim().toLowerCase()===term);
+                    if(index<0)continue;
+                    action(links,'Show rule · '+labelFor[name],()=>redraw({name,key,index}));
+                }
             }
-            answer.textContent=(yes?'Visible':'Hidden')+' by '+origins.join(' and ')+' · “'+term+'”';
+            result.className=!allow&&block?'blocked':'allowed';
         }catch(e){answer.textContent=e.message;}
-    });
+        test.scrollIntoView({block:'nearest'});
+    }
 }

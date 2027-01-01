@@ -2,7 +2,15 @@
 
 Filter posts on Reddit, Bluesky, Inoreader and X with local keyword, account and regular expression rules. Each site has its own layout controls.
 
-## Current source build 2026.12.31.2008
+## Current source build 2027.01.01.1009
+
+The settings page and toolbar popup follow the browser’s light or dark theme. Choose **Settings → Show sites** to keep only the sites you use in the menus. Check at least one site and click **Done**. This choice stays in the current browser profile and takes effect separately from **Save changes**. It does not disable filtering or remove rules, layouts or permissions. Backups and optional sync still cover all sites.
+
+**All sites** always includes every supported site. A hidden site’s existing regex rules still show their scope. **Edit rule** can open the matching entry for a hidden site without changing your menu choices.
+
+In the popup, **Review hidden posts** shows recent matches. The Reddit and X feed counts can include posts that have already scrolled off the page. **Show once** reveals a post without changing your rules. **Pause in this tab** pauses filtering until you resume or reload. **More** contains export and diagnostics.
+
+### Feed behavior
 
 On X Home, posts fill the shortest column as you scroll. Filtered posts give up their space, and the badge counts each hidden post once during a feed session, even when X removes it and brings it back. Single videos are centered within the post. On wide screens, Search sits beside the timeline tabs and the other sidebar panels stay hidden.
 
@@ -65,7 +73,7 @@ The build script produces an unsigned package for local testing. Use **Load Temp
 
 ## Diagnostics
 
-Open the toolbar popup, expand **Diagnostics** and turn on recording for the affected site. Reproduce the problem, choose **Mark issue** and export JSON before reloading. Each tab holds its own log in memory. Recording preferences apply across regular tabs on that site. Turn recording off when finished.
+Open the toolbar popup, choose **More → Diagnostics** and turn on recording for the affected site. Reproduce the problem, choose **Mark issue** and export JSON before reloading. Each tab holds its own log in memory. Recording preferences apply across regular tabs on that site. Turn recording off when finished.
 
 The scripting permission allows a packaged observer to check for the next page on modern Reddit when Reddit diagnostics are enabled. The observer checks the response to Reddit's own feed request. It makes no additional requests. The report records whether the response indicates another page, an explicit end or an inconclusive result. An end marker does not imply that no older articles exist.
 
@@ -75,7 +83,7 @@ In two live Reddit News runs, the average gap between diagnostic samples on retu
 
 ## Controls
 
-- **Keywords** applies to every supported site by default. The whitelist takes precedence. Enter one term per line. Large lists have separate page controls. Open **Site-specific rules** for exceptions. **Test keywords** checks text without changing the feed.
+- **Keywords** applies to every supported site by default. Choose **All sites** or a single site. Enter one word or phrase per line under **Block** or **Always allow**. An allowed term takes priority over a block. Large lists have separate page controls. **Test a headline** checks draft keywords for a single site without changing the feed. Use **Show rule** to jump to the matching line.
 - **Accounts & feeds** handles authors and communities on Reddit, accounts on Bluesky and X, and feed names on Inoreader. X checks the original author.
 - **Layout** controls columns for each site. Use modern Reddit, a Bluesky feed, Inoreader magazine view or X Home's Following or Retweets timeline. When there is room on X Home, Feed Friendly moves Search beside the tabs and hides the panels below it.
 - **Advanced** contains regex rules and backups. New patterns start disabled. Test patterns before enabling them. A worker timeout leaves the post visible. Review diagnostics or retry from the warning.
@@ -92,10 +100,12 @@ The manifest limits injection to www.reddit.com, old.reddit.com, bsky.app, inore
 Build with Python 3 and Node.js. There is no package installation. Run these commands in the extracted source directory.
 
 ```powershell
-python build.py 2026.12.31.2008
+python build.py 2027.01.01.1009
 node --test test/*.test.cjs
 python test/ui.py
 python test/ui.py --dark
+python test/site_menu.py
+python test/diagnostics.py
 python test/sites.py
 python test/x_home.py
 python test/x_masonry.py
@@ -125,11 +135,10 @@ While waiting for startup or the next result, the tab counts ten scheduled half-
 
 ## Export hidden posts
 
-Open the green bird and expand **Export hidden posts**. Choose **Current tab** or **All open feed tabs**, select **JSON** or **CSV**, and click **Download**. Leave the popup open until the download starts. Check the message for unavailable tabs. An empty list produces no file.
+Open the green bird and choose **More → Export hidden posts**. Choose **Current tab** or **All open feed tabs**, select **JSON** or **CSV**, and click **Download**. Leave the popup open until the download starts. Check the message for unavailable tabs. An empty list produces no file.
 
 Use CSV to sort by rule and scan the matched text and context. JSON keeps the original text of spreadsheet-sensitive values. For each post, compare the matching field with the configured rule field. A regex set to `any` can match image alt text even when the headline looks fine. The report includes only the first rule that hid each post. Export before using **Show once** or changing rules.
 
 Each tab contributes its current list of up to 300 recent matches. The report numbers tabs within that export and keeps duplicate appearances across tabs. It separates private and regular windows. A reload, feed change, or recycled post can remove entries. No long-term log is kept.
 
 Files can contain private terms, authors, links, and excerpts. Keep them local. Query strings and fragments are removed from post links, which can make some article links incomplete. Long matches keep the first and last 256 UTF-16 code units and set `truncated` to true. CSV prefixes formula-like values with an apostrophe. Use **Export draft** for a restorable settings backup.
-

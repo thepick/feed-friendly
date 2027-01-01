@@ -27,7 +27,7 @@ def modules(names):
 def bundle(code):return "(()=>{\n'use strict';\n"+code+'\n})();\n'
 common=modules('lists matcher patterns backup reddit bluesky inoreader x x-rules sites engine layout settings storage')
 css=''.join('const '+n+'CSS='+json.dumps(read(src/(file+'.css')))+';\n' for n,file in [('ui','ui'),('reddit','reddit-columns'),('bluesky','bluesky-columns')])
-files={p:read(web/p) for p in 'popup.html popup.css popup.js log-panel.js export.js base.css options.html options.css mark.svg'.split()}
+files={p:read(web/p) for p in 'popup.html popup.css popup.js log-panel.js export.js base.css options.html options.css mark.svg lake.svg shared.svg reddit.svg bluesky.svg inoreader.svg x.svg'.split()}
 files['manifest.json']=json.dumps(manifest,indent=2)
 files['LICENSE.txt']=read(Path('LICENSE.txt'))
 files['worker.js']=read(src/'patterns.js').split('function patternQueue')[0]+'\npatternWorker();'

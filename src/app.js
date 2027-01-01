@@ -125,15 +125,15 @@ function startFeedFriendly(version) {
         if(historyMap.size>300)historyMap.delete(historyMap.keys().next().value);
     }
     function history(parent,redraw,edit){
-        element(parent,'h2','Hidden in this tab');
-        if(session || isX)element(parent,'p','The badge counts unique posts hidden in this feed. Only posts still on the page can be reviewed here.','hint');
+        const total=badgeCount();
+        if(session || isX)element(parent,'p',(total>=300?'300+':total)+' unique '+(total===1?'post':'posts')+
+            ' hidden in this feed. '+historyMap.size+' recent '+(historyMap.size===1?'match':'matches')+' listed here.','hint');
         const stats=feed && feed.regexStats();
         if(historyMap.size>=300)element(parent,'p','Showing up to 300 recent matches.','hint');
         if(stats && (stats.completed || stats.timeouts)){
             element(parent,'p','Regex checks since filters loaded · '+stats.completed.toLocaleString()+
                 ' completed · '+stats.timeouts.toLocaleString()+' timed out','hint');
         }
-        element(parent,'p','The first matching rule is shown. Show once leaves the rule unchanged.','hint');
         if(!historyMap.size)element(parent,'p','No hidden posts on this page.','note');
         for(const [node,item] of Array.from(historyMap).reverse()){
             const row=element(parent,'div',null,'story'),info=element(row,'div');
@@ -156,7 +156,9 @@ function startFeedFriendly(version) {
                 shown.set(node,item.fingerprint);historyMap.delete(node);
                 node.classList.remove('ff-filtered');schedule();redraw();
             });
+            btn.className='show-once';
             btn.disabled=!node.isConnected;
+            if(btn.disabled)element(info,'small','No longer on this page.');
             action(controls,'Edit rule',()=>{
                 if(historyMap.get(node)!==item){redraw();return;}
                 edit(item.target);
@@ -245,10 +247,11 @@ function startFeedFriendly(version) {
     const dialog=element(shell,'dialog');
     dialog.setAttribute('aria-label','Feed Friendly hidden posts');
     const head=element(dialog,'header');
-    element(head,'h1','Feed Friendly');
+    element(head,'h1','Hidden on '+labelFor[site]);
     const close=action(head,'×',()=>dialog.close(),'close');
     close.setAttribute('aria-label','Close');
     const pane=element(dialog,'main',null,'stack');
+    element(dialog,'footer','The first matching rule is shown. “Show once” leaves your rules unchanged.','hint');
     function draw(){
         pane.replaceChildren();
         history(pane,()=>{badge();draw();},target=>{

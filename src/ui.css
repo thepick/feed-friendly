@@ -78,10 +78,29 @@ aside{margin:12px 25px 0;background:var(--wash);max-height:130px;overflow:auto}
 .rule>button{margin-top:24px;min-height:40px}
 .check{display:flex;gap:9px;align-items:center}
 input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--accent);cursor:pointer}
-.story{grid-template-columns:minmax(0,1fr) auto;align-items:center;overflow-wrap:anywhere}
-.story .pack{align-self:center;flex-wrap:nowrap}
+.story{padding:18px 0;overflow-wrap:anywhere;border-top:1px solid var(--line);border-bottom:0}
+dialog header{padding:24px 30px 8px}
+dialog h1{font-size:27px;letter-spacing:-.8px}
+dialog main{padding:2px 30px 16px}
+dialog main>.hint{font-size:15px;margin-bottom:2px}
+dialog footer.hint{background:var(--soft);font-size:14px;padding:16px 30px}
+.story strong{font-size:18px;letter-spacing:-.25px;font-weight:600}
+.story small{font-size:14px;margin-top:8px}
+.story .show-once:enabled{background:var(--wash);color:var(--accent);border-color:transparent}
+.story button{min-height:38px;border-color:transparent}
+.story button:hover:enabled{border-color:var(--accent)}
+.story+.story{margin-top:-16px}
+@media(min-width:661px){
+.story:has(.headline){grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.story:has(.headline)>div:first-child{display:contents}
+.story .headline{grid-column:1/-1}
+.story .headline+small{margin:0}
+.story:has(.headline) .pack{grid-column:2;grid-row:2}
+}
+.story .pack{justify-content:flex-end;flex-wrap:wrap}
 .excerpt{max-height:9em;overflow:auto;margin-top:6px;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
-.headline mark,.excerpt mark{background:var(--wash);color:var(--accent);font-weight:700;border-radius:3px}
+.headline mark,.excerpt mark{background:#ffe8c2;color:#683b0c;font-weight:600;border-radius:4px;padding:0 3px}
+@media(prefers-color-scheme:dark){.headline mark,.excerpt mark{color:#ffdfaf;background:#654520}}
 .story>div{min-width:0}
 footer{border-top:1px solid var(--line);padding:15px 25px;gap:12px}
 footer .status{flex:1;min-width:0;max-height:80px;overflow:auto;overflow-wrap:anywhere}
@@ -97,8 +116,9 @@ footer .status{flex:1;min-width:0;max-height:80px;overflow:auto;overflow-wrap:an
 .quick small{margin:4px 10px}
 .quick strong{padding:4px 10px}
 @media(max-width:660px){
-.story{grid-template-columns:minmax(0,1fr)}
-.story .pack{justify-content:flex-end}
+dialog header,dialog main,dialog footer.hint{padding:12px 14px}
+dialog h1{font-size:22px}
+.story strong{font-size:16px}
 dialog{width:calc(100vw - 16px);height:calc(100dvh - 18px);border-radius:10px}
 header,main,footer{padding:13px 14px}
 .tabs{display:grid;grid-template-columns:1fr auto 1fr;gap:0 6px;padding:0 10px}
