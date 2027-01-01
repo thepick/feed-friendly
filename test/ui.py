@@ -81,7 +81,7 @@ def smoke(dark=False):
             click('#save');wait("!document.querySelector('#save').inert")
             assert store()==4
             go(url+'options.html')
-            assert js("return browser.storage.local.get('preferences').then(r=>r.preferences.state)")==json.loads(data)['settings']
+            assert js("return browser.storage.local.get('preferences').then(({preferences:p})=>{if(p.keywordExceptions)p.state.shared.keywordExceptions=p.keywordExceptions;return p.state})")==json.loads(data)['settings']
             print('Saved backup identical after reload')
         # One winning revision and a competing writer, while a tab has an unsaved edit.
         view('Keywords')
@@ -89,7 +89,7 @@ def smoke(dark=False):
         field('[aria-label^=Always]','unsaved draft')
         before=store()
         pair=js("""return browser.storage.local.get('preferences').then(({preferences:p})=>Promise.all(['one','two'].map(v=>{
-            const state=structuredClone(p.state);state.shared.allowlist=[v];
+            const state=structuredClone(p.state);if(p.keywordExceptions)state.shared.keywordExceptions=p.keywordExceptions;state.shared.allowlist=[v];
             return browser.runtime.sendMessage({op:'save',revision:p.revision,state}).then(r=>r.error?'conflict':'saved');
         })))""")
         wait("document.querySelector('#save').disabled")

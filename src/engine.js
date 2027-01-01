@@ -35,10 +35,11 @@ function inspectBluesky(card, ids) {
 }
 
 function createEngine(site, options) {
-    return compileEngine(site,cleanConfig(site, options),sites[site].inspect);
+    const {keywordExceptions,...rules}=options;
+    return compileEngine(site,cleanConfig(site,rules),sites[site].inspect,compileKeywordExceptions(keywordExceptions));
 }
 
-function compileEngine(site, config, inspect) {
+function compileEngine(site, config, inspect, exceptions) {
     const block = compileRules(config.blocklist), allow = compileRules(config.allowlist);
     const ids = {};
     for (const key of Object.keys(config.identities)) ids[key] = new Set(config.identities[key]);
@@ -59,7 +60,7 @@ function compileEngine(site, config, inspect) {
         const evidence={};
         if (!reason) {
             for (const [field, text] of item.ordered) {
-                const hit = matchBlock(text, block, site, evidence);
+                const hit = matchBlock(text, block, site, evidence, exceptions, /url$/i.test(field));
                 if (hit) { reason = [field, hit]; break; }
             }
         }

@@ -103,7 +103,7 @@ function backupPanel(pane,site,draft,message,save,change,load) {
 }
 
 function renderImport(preview,before,incoming,load,paired) {
-    const groups=state=>['blocklist','allowlist','patterns'].map(k=>state[k]||[]).concat(
+    const groups=state=>['blocklist','allowlist','patterns','keywordExceptions'].map(k=>state[k]||[]).concat(
         Object.keys(state.identities||{}).sort().map(k=>state.identities[k]));
     element(preview,'strong','Review import · '+incoming.scope);
     if(incoming.summary)element(preview,'p',incoming.summary,'note');
@@ -124,6 +124,8 @@ function renderImport(preview,before,incoming,load,paired) {
         const ids=to.identities||{};
         const names=Object.keys(ids).reduce((sum,k)=>sum+ids[k].length,0);
         const row=element(grid,'div');
+        if(key==='shared' && (to.keywordExceptions || from.keywordExceptions))
+            element(row,'p',(to.keywordExceptions?.length||0)+' keyword exceptions','hint');
         element(row,'strong',labelFor[key]+' · '+added+' added, '+removed+' removed');
         element(row,'p',to.blocklist.length+' blocked, '+to.allowlist.length+' allowed'+
             (key==='shared'?', ':', '+names+(key==='inoreader'?' feed rules, ':names===1?' identity, ':' identities, '))+to.patterns.length+(to.patterns.length===1?' pattern':' patterns'),'hint');

@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const src='lists matcher patterns backup reddit bluesky inoreader x x-rules sites engine layout settings sync-merge sync dropbox-store sync-background'
+const src='lists matcher patterns backup reddit bluesky inoreader x x-rules sites engine layout settings storage sync-merge sync dropbox-store sync-background'
     .split(' ').map(n=>fs.readFileSync(__dirname+'/../src/'+n+'.js','utf8')).join('\n');
 
 test('Storage pressure retains the previous confirmed copy and failed restore leaves settings and sync intact',async()=>{
@@ -18,8 +18,8 @@ test('Storage pressure retains the previous confirmed copy and failed restore le
         runtime:{id:'demo',getURL:s=>'moz-extension://test/'+s,onMessage:{addListener(f){recv=f;}}},
         alarms:{onAlarm:on,async create(){},async clear(){}}
     };
-    const {pilotSync,initialSettings,dropboxStore}=Function('browser','SYNC_DATA','readSettings','checkActivePatterns',
-        'let tail=Promise.resolve();\n'+src+'\nreturn {pilotSync,initialSettings,dropboxStore}')(browser,[],async()=>structuredClone(data.preferences),async()=>{});
+    const {pilotSync,initialSettings,dropboxStore}=Function('browser','SYNC_DATA','checkActivePatterns',
+        'let tail=Promise.resolve();\n'+src+'\nreturn {pilotSync,initialSettings,dropboxStore}')(browser,[],async()=>{});
     const local=word=>{const state=initialSettings();state.shared.blocklist=[word];data.preferences={revision:(data.preferences?.revision||0)+1,state};};
     local('basil');
     let writes=0;

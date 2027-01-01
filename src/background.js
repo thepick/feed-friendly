@@ -5,7 +5,7 @@ async function persist(message){
     if(current.revision!==message.revision)
         throw Error('Another tab saved changes. Export your draft from Backups before reloading.');
     const saved={revision:current.revision+1,state:validatedSettings(message.state)};
-    await browser.storage.local.set({preferences:saved});
+    await browser.storage.local.set({preferences:storedRecord(saved)});
     return {saved};
 }
 browser.runtime.onMessage.addListener((message,sender)=>{

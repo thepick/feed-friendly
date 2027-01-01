@@ -83,13 +83,15 @@ function mergeSync(base,local,remote,layouts=false) {
     function mergeValue(old,a,b,path){
         if(sameValue(a,b)||sameValue(old,b))return a;
         if(sameValue(old,a))return b;
-        if(Array.isArray(old)){
+        if(Array.isArray(old) && a && b){
             if(!path.endsWith('.patterns')){
                 const combined=syncList(old,a,b);
                 if(combined)return combined;
             }
-        }else if(old && typeof old==='object'){
-            return Object.fromEntries(Object.keys(old).map(k=>[k,mergeValue(old[k],a[k],b[k],path?path+'.'+k:k)]));
+        }else if(old && !Array.isArray(old) && typeof old==='object'){
+            const keys=new Set([...Object.keys(old),...Object.keys(a),...Object.keys(b)]);
+            return Object.fromEntries([...keys].map(k=>[k,mergeValue(old[k],a[k],b[k],path?path+'.'+k:k)])
+                .filter(([,v])=>v!==undefined));
         }
         conflicts.push(path);
         return a;

@@ -24,10 +24,26 @@ function keywordEditor(pane,site,draft,view,editors,flush,jump,redraw,visible){
     for(const key of ['blocklist','allowlist']){
         const block=key==='blocklist';
         editors.push(listBox(grid,block?'Block':'Always allow',draft[scope],key,
-            block?'Words to hide…':'Exceptions…',places[key],jump?.key===key?jump.index:null));
+            block?'Words to hide…':'Always show the entire post…',places[key],jump?.key===key?jump.index:null));
     }
     grid.addEventListener('input',clear,true);
 
+    if(shared){
+        const details=element(pane,'details',null,'exceptions');
+        details.open=!!view.exceptionsOpen;
+        element(details,'summary','Keyword exceptions');
+        element(details,'p','Skip one blocked word in a phrase on all sites. Other rules still apply. Enter one pair per line, like “crane | paper crane”.','hint');
+        const box=element(element(details,'label','Word | phrase'),'textarea');
+        box.rows=6;
+        box.value=(draft.shared.keywordExceptions||[]).join('\n');
+        box.oninput=clear;
+        editors.push(()=>{
+            view.exceptionsOpen=details.open;
+            const lines=box.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+            if(lines.length)draft.shared.keywordExceptions=lines;
+            else delete draft.shared.keywordExceptions;
+        });
+    }
     const test=element(pane,'details',null,'tester');
     test.open=view.open??true;
     element(test,'summary','Test a headline');
@@ -60,9 +76,10 @@ function keywordEditor(pane,site,draft,view,editors,flush,jump,redraw,visible){
         try {
             const lists=effectiveRules(draft,testSite);
             const allow=matchBlock(input.value,compileRules(lists.allowlist),testSite);
-            const block=matchBlock(input.value,compileRules(lists.blocklist),testSite);
+            const exceptions=compileKeywordExceptions(lists.keywordExceptions);
+            const block=matchBlock(input.value,compileRules(lists.blocklist),testSite,null,exceptions);
             const key=allow?'allowlist':'blocklist',term=allow||block;
-            const result=element(answer,'strong',(!allow&&block?'Hidden':'Visible')+' on '+labelFor[testSite]+'. ');
+            const result=element(answer,'strong',(!allow&&block?'Hidden':'Visible')+' on '+labelFor[testSite]+' by keyword. ');
             if(!term)answer.append('No keyword matched.');
             else{
                 answer.append(allow&&block?'“'+allow+'” is allowed, so the block on “'+block+'” doesn’t apply.':

@@ -490,3 +490,15 @@ test('layout opt-out works offline and invalidates a stale opt-in preview',async
     await a.save(state);
     assert.equal(parseSync(f.cloud.text).layouts.xLayout.enabled,false);
 });
+
+test('keyword exceptions survive concurrent, unrelated edits and removals',()=>{
+    const base=rules('crane'), left=clone(base),right=clone(base);
+    left.shared.keywordExceptions=['crane | paper crane'];
+    right.shared.blocklist.push('storm');
+    const combined=merge(doc(base),left,doc(right));
+    assert.deepEqual(combined.conflicts,[]);
+    assert.deepEqual(combined.state.shared.keywordExceptions,left.shared.keywordExceptions);
+    assert.deepEqual(combined.state.shared.blocklist,right.shared.blocklist);
+    const removed=merge(doc(left),base,doc(combined.state));
+    assert.deepEqual(removed.state,right);
+});

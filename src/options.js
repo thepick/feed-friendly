@@ -202,7 +202,7 @@ async function startOptions(){
     browser.storage.onChanged.addListener((changes,area)=>{
         if(area==='local' && changes.hiddenSites && !picker.inert)updateMenu(changes.hiddenSites.newValue);
         const newer=changes.preferences?.newValue;
-        if(area==='local' && newer)received(newer);
+        if(area==='local' && newer)received(unpackRecord(newer));
     });
     await reload(true);
 }

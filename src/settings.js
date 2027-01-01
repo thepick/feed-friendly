@@ -22,18 +22,26 @@ function initialSettings() {
 }
 function effectiveRules(state,site) {
     const config = state[site];
-    return cleanConfig(site,{
+    const rules=cleanConfig(site,{
         blocklist:config.blocklist.concat(state.shared.blocklist),
         allowlist:config.allowlist.concat(state.shared.allowlist),
         identities:config.identities,patterns:config.patterns.concat(state.shared.patterns)
     });
+    if(state.shared.keywordExceptions!==undefined)
+        rules.keywordExceptions=normalizeFilterList(state.shared.keywordExceptions,'Keyword exceptions');
+    return rules;
 }
 function validatedSettings(state, reading) {
     backupFields(state,sections,'Settings');
     const result = {};
-    backupFields(state.shared,['blocklist','allowlist','patterns'],'Shared filters');
+    backupFields(state.shared,['blocklist','allowlist','patterns','keywordExceptions'],'Shared filters');
     result.shared = validateSharedFilters(state.shared.blocklist,state.shared.allowlist);
     result.shared.patterns=cleanPatterns(state.shared.patterns,'shared');
+    if(state.shared.keywordExceptions!==undefined){
+        const entries=normalizeFilterList(state.shared.keywordExceptions,'Keyword exceptions');
+        compileKeywordExceptions(entries);
+        if(entries.length)result.shared.keywordExceptions=entries;
+    }
     for (const site of siteNames) {
         const config=state[site];
         backupObject(config,'Site settings');

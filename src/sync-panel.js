@@ -112,7 +112,7 @@ function syncPanel(pane,send,dirty,showHistory=false,pilot=null) {
         return home(notice,stopped,command==='confirm');
     }
     const labels={keywords:'Keywords',accounts:'Accounts',feeds:'Feeds',communities:'Communities',regex:'Regex rules',
-        blocklist:'Blocklist',allowlist:'Whitelist',patterns:'Regex rules',
+        keywordExceptions:'Keyword exceptions',blocklist:'Blocklist',allowlist:'Whitelist',patterns:'Regex rules',
         exemptFeeds:'Exempt feeds',blockedFeeds:'Blocked feeds',allowedAccounts:'Allowed accounts',
         blockedAccounts:'Blocked accounts',users:'Blocked authors',allowUsers:'Allowed authors',
         subreddits:'Blocked subreddits',allowSubreddits:'Allowed subreddits',legacySubreddits:'Legacy subreddit matches',
@@ -129,9 +129,10 @@ function syncPanel(pane,send,dirty,showHistory=false,pilot=null) {
         function compare(a,b,path){
             if(sameValue(a,b))return;
             if(a && typeof a==='object' && !Array.isArray(a)){
-                for(const key of Object.keys(a)){
+                for(const key of new Set([...Object.keys(a),...Object.keys(b)])){
                     const name=key==='identities'?path:path?path+' · '+(labels[key]||key):labelFor[key];
-                    compare(a[key],b[key],name);
+                    if(key==='keywordExceptions')compare(a[key]||[],b[key]||[],name);
+                    else compare(a[key],b[key],name);
                 }
                 return;
             }

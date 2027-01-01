@@ -203,7 +203,49 @@ function matchSpan(raw, folded, phrase, start, end) {
     return {text:raw,start,end};
 }
 
-function matchBlock(raw, rules, site, evidence) {
+// Only literal single words can be excepted. Store each word's offset so
+// overlapping rules still see the original evidence, including its offsets.
+function compileKeywordExceptions(entries) {
+    if(entries===undefined)return null;
+    entries=normalizeFilterList(entries,'Keyword exceptions');
+    if(!entries.length)return null;
+    if(entries.length>250)throw Error('Use at most 250 keyword exceptions.');
+    const map=new Map();
+    for(const entry of entries){
+        const parts=foldText(entry).split('|').map(s=>s.trim());
+        const [word,phrase]=parts;
+        const words=phrase?.split(' ')||[];
+        if(parts.length!==2 || entry.length>200 || !/^[\p{L}\p{N}]+$/u.test(word) ||
+            words.length<2 || words.includes('') || words.filter(w=>w===word).length!==1){
+            throw Error('Use one keyword exception per line, like “crane | paper crane”. Include the word once in a longer phrase.');
+        }
+        if(!map.has(word))map.set(word,[]);
+        const offset=words.slice(0,words.indexOf(word)).reduce((n,w)=>n+w.length+1,0);
+        map.get(word).push({phrase,offset});
+    }
+    return map;
+}
+
+function exceptedOccurrence(text,match,exceptions,url) {
+    const choices=exceptions.get(match[2]);
+    if(!choices)return false;
+    let start=match.index+match[1].length;
+    if(url){
+        // Compare decoded slug separators without changing the match evidence.
+        const slug=s=>s.replace(/(?:%20|[-_+])+/gi,' ');
+        const left=slug(text.slice(Math.max(0,start-620),start));
+        text=left+slug(text.slice(start,start+620));
+        start=left.length;
+    }
+    return choices.some(({phrase,offset})=>{
+        const left=start-offset, right=left+phrase.length;
+        return left>=0 && text.startsWith(phrase,left) &&
+            !/[\p{L}\p{M}\p{N}_]$/u.test(text.slice(Math.max(0,left-2),left)) &&
+            !/^[\p{L}\p{M}\p{N}_]/u.test(text.slice(right,right+2));
+    });
+}
+
+function matchBlock(raw, rules, site, evidence, exceptions, url=false) {
     if (!raw || !rules.length) return null;
     const text=foldText(raw), phrases=phraseText(text);
     const candidates=matchWasmCandidates(text,phrases,rules.index);
@@ -214,8 +256,17 @@ function matchBlock(raw, rules, site, evidence) {
             const source=phrase?'(^|'+boundary+')('+escapeRegex(rule.normalizedPhrase)+')(?=$|'+boundary+')':rule.source;
             rule.regex=new RegExp(source,'iu');
         }
-        const match=rule.regex.exec(phrase?phrases:text);
+        let match=rule.regex.exec(phrase?phrases:text);
         if(!match)continue;
+        if(exceptions && !phrase && exceptions.has(foldText(rule.original))){
+            const skip=()=>match[2]===foldText(rule.original) && exceptedOccurrence(text,match,exceptions,url);
+            if(skip()){
+                const next=new RegExp(rule.regex.source,'giu');
+                next.lastIndex=match.index+match[0].length;
+                do { match=next.exec(text); } while(match && skip());
+                if(!match)continue;
+            }
+        }
         if(evidence){
             const start=match.index+match[1].length;
             evidence.span=matchSpan(raw,text,phrase,start,start+match[2].length);

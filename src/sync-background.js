@@ -64,7 +64,7 @@ function pilotSync(connect,exchange,storeFactory){
             };
             if(!sameValue(current.state,state)){
                 update.pilotRecovery=current;
-                update.preferences={revision:current.revision+1,state:validatedSettings(state)};
+                update.preferences=storedRecord({revision:current.revision+1,state:validatedSettings(state)});
             }
             try{await browser.storage.local.set(update);}
             catch{throw Error('Could not save the recovery copy. Check free space in this browser and try again.');}

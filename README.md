@@ -61,6 +61,12 @@ python test/dropbox_retry.py $firefox
 
 The Dropbox adapter handles sign-in, network requests and versioned files in `src/dropbox-*.js`. The coordinator, merge rules, browser storage and settings UI live in separate `src/sync-*.js` modules and `src/sync.js`. The standard build omits these modules and Dropbox permissions.
 
+## Skip a word in one phrase
+
+Under **Keywords → All sites → Keyword exceptions**, enter one pair per line, for example `crane | paper crane`. The word must occur once in the longer phrase. Use single spaces. Feed Friendly ignores case and only skips that occurrence. “A paper crane beside a construction crane” still matches the second crane. Other keywords, account blocks and regex rules still apply. **Always allow** continues to show the whole post.
+
+Exceptions travel with a settings export. Keep an export from before the update for older versions, which cannot import the new optional field. When a temporary install ends, older builds read the original settings format and retain the new regex rules. They ignore keyword exceptions and can drop them on the next save. Keep the new export for reimport.
+
 ## Install or update the signed local-only release in Zen or Firefox
 
 Version **2026.12.29.1957** requires a Firefox 140 or newer compatible browser.
@@ -100,7 +106,7 @@ The manifest limits injection to www.reddit.com, old.reddit.com, bsky.app, inore
 Build with Python 3 and Node.js. There is no package installation. Run these commands in the extracted source directory.
 
 ```powershell
-python build.py 2027.1.1.1009
+python build.py 2027.1.1.1449
 node --test test/*.test.cjs
 python test/ui.py
 python test/ui.py --dark
