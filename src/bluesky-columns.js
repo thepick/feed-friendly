@@ -225,7 +225,7 @@ function blueskyColumns(settings) {
             reposition = true;
         }
         if (!reposition) return;
-        const edge=chronological && (resized || reorder)?innerHeight-postsContainer.getBoundingClientRect().top:Infinity;
+        const edge=chronological && (resized || reorder)?(scrollY>0?innerHeight-postsContainer.getBoundingClientRect().top:-Infinity):Infinity;
         if(reorder){
             const native=[...rows];
             // Freeze both ends of a continuation so that a reply can never

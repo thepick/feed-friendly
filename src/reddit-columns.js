@@ -71,7 +71,9 @@ function redditGridMemory(){
             return key;
         }
         if(prefix && prefix<slots.length){
-            const edge=innerHeight-(slots[0].parent.closest('shreddit-feed')?.getBoundingClientRect().top??0);
+            // At the top of a fresh feed the reader has not scrolled yet, so the
+            // first native paint can be reordered into chronological order.
+            const edge=scrollY>0?innerHeight-(slots[0].parent.closest('shreddit-feed')?.getBoundingClientRect().top??0):-Infinity;
             prefix=rollTail(slots,prefix,slots.length,30,stamp,
                 slot=>slot.node.localName==='article' && (slot.top??0)>edge &&
                     canRepack(slot.node),
@@ -453,7 +455,7 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         // a contiguous suffix, never individual holes before that last anchor.
         let loose=placement.length;
         const edge=resized && placement!==ordered && feed && redditChronology(location)
-            ? innerHeight-feed.getBoundingClientRect().top : Infinity;
+            ? (scrollY>0?innerHeight-feed.getBoundingClientRect().top:-Infinity) : Infinity;
         resized=false;
         if(edge!==Infinity){
             if(loader && placement.at(-1)?.node===loader)loose--;
