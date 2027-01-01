@@ -338,7 +338,10 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         const previous=ordered;
         const prefix=previous.length-(previousLoader && previous.at(-1)?.node===previousLoader ? 1 : 0);
         const cardCount=cards.length-(loader?1:0);
-        let append=!widthChanged && count===columns && prefix>0 && cardCount>=prefix;
+        const sameWidth=!widthChanged && count===columns;
+        let append=sameWidth && prefix>0 && cardCount>=prefix;
+        /** @type {RedditGridSlot[]} */
+        const measure=[];
         ordered=[];
         for (const node of cards) {
             const post=node.querySelector('shreddit-post');
@@ -351,8 +354,12 @@ function redditColumns(settings,onPosition,beforeMeasure) {
                 resize.unobserve(node);
                 resize.observe(node,{box:'border-box'});
             }
-            if(ordered.length<prefix && (previous[ordered.length]!==slot ||
-                slot.id!==id || slot.parent!==node.parentElement || !node.classList.contains('ffr-card')))append=false;
+            // Reordering two cards invalidates their slots, not the rest of the feed.
+            // Keep reading the loader because its place in the grid can change.
+            const retained=sameWidth && previous[ordered.length]===slot && slot.height!==undefined &&
+                slot.id===id && slot.parent===node.parentElement && node.classList.contains('ffr-card');
+            if(!retained || node===loader)measure.push(slot);
+            if(ordered.length<prefix && !retained)append=false;
             if (slot.id!==id || columns!==count) slot.column=columns===count?memory.column(node,id,count):null;
             slot.id=id; slot.node=node; slot.parent=/** @type {HTMLElement} */ (node.parentElement);
             posts.set(node,slot);ordered.push(slot);
@@ -365,10 +372,9 @@ function redditColumns(settings,onPosition,beforeMeasure) {
             }
             if(slot.height===undefined)resize.observe(node,{box:'border-box'});
         }
-        // ResizeObserver maintains the unchanged prefix, including late media.
-        // Recheck everything after reordering, recycling or a width change.
-        for(let i=append?prefix:0;i<ordered.length;i++){
-            const slot=ordered[i];
+        // ResizeObserver tracks retained cards. Read new or invalidated cards
+        // only after all width and visibility writes have landed.
+        for(const slot of measure){
             slot.height=slot.node.offsetHeight;
         }
         appendedFrom=append && cardCount>prefix ? prefix : null;

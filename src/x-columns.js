@@ -88,7 +88,12 @@ function xColumns(options,toast,recording=()=>false){
         // Native measurements, media loads and column widths can all change
         // after rAF. Correct member positions in the same rendering cycle.
         const card=e=>cells.has(e.target) || cells.has(e.target.parentElement);
-        if(scope && entries.some(card))align();
+        if(scope && entries.some(card)){
+            // An article can grow without moving any native list rows. A row
+            // movement, width change or pending rebuild needs fresh coordinates.
+            const articlesOnly=frame===null && entries.every(e=>cells.has(e.target.parentElement));
+            align(articlesOnly?new Set(entries.map(e=>e.target)):null);
+        }
         // Our own height writes trigger ResizeObserver. Only changes to
         // the surrounding layout require another Home and Search scan.
         if(!scope || entries.some(e=>!card(e) && (e.target!==scope.list ||
@@ -315,11 +320,11 @@ function xColumns(options,toast,recording=()=>false){
         align();
         if(verifyTimer===null)verifyTimer=setTimeout(verify,110);
     }
-    function align(){
+    function align(resized=null){
         if(!scope || !groups.length)return;
         const listBox=scope.list.getBoundingClientRect(),listTop=listBox.top;
         const positions=new Map(),updates=[],y=scrollY;
-        let start,end,anchor,nearest,firstRun=true,paintEnd=-Infinity;
+        let start,end,anchor,nearest,firstRun=true,paintEnd=-Infinity,laterEnd=-Infinity;
         const now=performance.now();
         const count=scope.count;
         let floor=listTop,expires=Infinity;
@@ -357,8 +362,14 @@ function xColumns(options,toast,recording=()=>false){
                 ?group.findIndex(item=>anchors.has(item.key)):-1;
             const growth=Array(count).fill(0);
             for(const item of group){
-                const box=item.article.getBoundingClientRect();
-                item.box=box;
+                // Keep the unshifted article origin relative to this list.
+                // Native transform updates and remounts always take the full path.
+                if(!resized || resized.has(item.article) || !item.box){
+                    const box=item.article.getBoundingClientRect();
+                    const shift=parseFloat(item.row.style.getPropertyValue('--ffx-top'))||0;
+                    item.box={height:box.height,origin:box.top-listTop-shift};
+                }
+                const box=item.box;
                 if(box.height>=item.reserve || now>=item.until)item.reserve=0;
                 if(item.reserve)expires=Math.min(expires,item.until);
                 if(index<0 || listTop>=0 || !item.old)continue;
@@ -430,9 +441,8 @@ function xColumns(options,toast,recording=()=>false){
                         }else if(distance<innerHeight && (!nearest || distance<nearest.distance))
                             nearest={delta:docTop-old,distance};
                     }
-                }
-                const prior=parseFloat(row.style.getPropertyValue('--ffx-top'))||0;
-                updates.push({row,column,share,shift:top-box.top+prior,firstRun});
+                }else laterEnd=Math.max(laterEnd,top+box.height);
+                updates.push({row,column,share,shift:top-listTop-box.origin,firstRun});
             }
             floor=Math.max(...heights);
             if(firstRun)end=floor;
@@ -480,7 +490,9 @@ function xColumns(options,toast,recording=()=>false){
             }
         }
         firstEdge=start+y+correction;
-        lastEdge=paintEnd+y+correction;
+        // A full-width suggestion ends the first run, not the mounted feed.
+        // Anchor correction belongs to the first run alone.
+        lastEdge=Math.max(paintEnd+correction,laterEnd)+y;
         priorY=y;anchors=positions;
         // Batch writes after all reads. Never replace X's style attribute
         // or native row transforms. Each property is local to one card.

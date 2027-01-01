@@ -2,7 +2,7 @@
 
 Filter posts on Reddit, Bluesky, Inoreader and X with local keyword, account and regular expression rules. Each site has its own layout controls.
 
-## Current source build 2027.1.1.1009
+## Current source build 2027.1.1.1714
 
 The settings page and toolbar popup follow the browser’s light or dark theme. Choose **Settings → Show sites** to keep only the sites you use in the menus. Check at least one site and click **Done**. This choice stays in the current browser profile and takes effect separately from **Save changes**. It does not disable filtering or remove rules, layouts or permissions. Backups and optional sync still cover all sites.
 
@@ -106,15 +106,20 @@ The manifest limits injection to www.reddit.com, old.reddit.com, bsky.app, inore
 Build with Python 3 and Node.js. There is no package installation. Run these commands in the extracted source directory.
 
 ```powershell
-python build.py 2027.1.1.1449
+python build.py 2027.1.1.1714
 node --test test/*.test.cjs
 python test/ui.py
 python test/ui.py --dark
 python test/site_menu.py
 python test/diagnostics.py
 python test/sites.py
+python test/inoreader_updates.py
+python test/bluesky_layout.py
 python test/x_home.py
 python test/x_masonry.py
+python test/x_grid_updates.py
+python test/incremental.py
+python test/offscreen.py
 python test/news.py
 python test/export.py
 python test/export.py --dark

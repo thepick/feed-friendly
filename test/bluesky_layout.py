@@ -63,3 +63,75 @@ with fixtures() as (target,base),session(target):
     size(950,900);wait('innerWidth<800 && !document.querySelector(".ffb-item")')
     assert js("return getComputedStyle(document.querySelector('#p1 .media>div')).marginLeft")=='0px'
     size(1950,950);measure(3)
+    # Incremental geometry must match a full reflow through size, visibility,
+    # reordering and filter changes. The end marker consumes no list height.
+    def settle():
+        js("""let i=6;const done=arguments[0];function step(){
+          if(--i===0)done(true);else requestAnimationFrame(step)
+        }requestAnimationFrame(step)""",asyn=True)
+    def positions():
+        settle()
+        return js("""const list=document.querySelector('.ffb-list'),b=list.getBoundingClientRect();
+            return [...list.querySelectorAll(':scope > .ffb-item')].map(e=>{
+              const r=e.getBoundingClientRect();
+              return [r.left-b.left,r.top-b.top,r.height,b.height];
+            })""")
+    js("""const list=document.querySelector('.ffb-list');
+       for(const id of ['start','continuation']){
+         const row=document.createElement('div');row.setAttribute('data-list-row','');row.id=id;
+         row.innerHTML='<div data-testid="feedItem-by-demo.test"><a href="/profile/demo.test/post/'+id+'">now</a><div data-testid="postText">Flowers</div></div>';
+         list.append(row);
+       }
+       document.querySelector('#continuation>div').style.borderTopWidth='0px';
+       list.insertAdjacentHTML('beforeend','<div id="end" style="pointer-events:none;z-index:-1"></div>');""")
+    def thread():
+        data=positions()
+        assert len(data)==13
+        a,b,end=data[-3:]
+        assert a[0]==b[0] and abs(a[1]+a[2]-b[1])<1 and abs(end[1]-end[3])<1,data
+        return data
+    normal=thread()
+    js("document.querySelector('#start').style.height='540px'")
+    grown=thread()
+    assert grown[-2][1]>normal[-2][1]+300
+    js("window.dispatchEvent(new Event('resize'))")
+    assert thread()==grown
+    js("document.querySelector('#start').style.visibility='hidden'")
+    assert positions()!=grown
+    js("document.querySelector('#start').style.removeProperty('visibility')")
+    assert thread()==grown
+    js("document.querySelector('#start').style.removeProperty('--ffb-y')")
+    assert thread()==grown
+    js("""document.querySelector('#start [data-testid=postText]').textContent='Weather report'""")
+    wait("document.querySelector('#start.ffb-empty .ff-filtered')")
+    assert positions()[-3][2]==0
+    # A virtual list may reuse an existing hidden wrapper while it is detached.
+    js("""const row=document.querySelector('#start'),next=row.nextElementSibling;
+       row.remove();
+       return Promise.resolve().then(()=>{
+         row.innerHTML='<div data-testid="feedItem-by-new.test"><a href="/profile/new.test/post/new">now</a><div data-testid="postText">Flowers</div></div>';
+         next.before(row);
+       })""")
+    wait("!document.querySelector('#start.ffb-empty')")
+    thread()
+    js("""const list=document.querySelector('.ffb-list');
+       list.prepend(document.querySelector('#start'),document.querySelector('#continuation'))""")
+    first,second=positions()[:2]
+    assert first[1]==0 and first[0]==second[0] and abs(first[2]-second[1])<1
+    js("document.querySelector('#start').style.setProperty('position','fixed','important')")
+    wait("!document.querySelector('#start.ffb-item')")
+    js("document.querySelector('#start').style.removeProperty('position')")
+    wait("document.querySelector('#start.ffb-item')")
+    js("for(const id of ['start','continuation','end'])document.getElementById(id).remove()")
+    assert len(positions())==10
+    width=js("return document.querySelector('.ffb-list').clientWidth")
+    js("document.querySelector('nav').style.width='420px'")
+    wait("document.querySelector('.ffb-list').clientWidth<"+str(width))
+    js("document.querySelector('nav').style.width='86px'")
+    wait("document.querySelector('.ffb-list').clientWidth==="+str(width))
+    js("""const list=document.querySelector('.ffb-list');const replacement=list.cloneNode(true);
+          replacement.className='';replacement.removeAttribute('style');
+          list.replaceWith(replacement)""")
+    wait("document.querySelector('.ffb-list')")
+    measure(3)
+    print('PASS: incremental row geometry, thread links, end detector, reflow, filter, rail and feed replacement')

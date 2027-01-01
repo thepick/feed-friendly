@@ -10,6 +10,10 @@ function blueskyColumns(settings) {
     let columns = new WeakMap();
     let numOfColumns = 0;
     let framePending = false;
+    // Only a new feed, a structural change or a new viewport needs discovery.
+    let grid = null, full = true, membership = false;
+    const dirty = new Set();
+    const metrics = new WeakMap();
     const ownStyles = new WeakMap();
     const sizes = new WeakMap();
     function setVariable(element, name, value) {
@@ -21,6 +25,10 @@ function blueskyColumns(settings) {
         if (element.classList.contains(name) !== enabled) element.classList.toggle(name, enabled);
     }
     function scheduleLayout() {
+        full = true;
+        queueFrame();
+    }
+    function queueFrame() {
         if (closed || framePending) return;
         framePending = true;
         requestAnimationFrame(() => { framePending = false; if (!closed) layout(); });
@@ -32,19 +40,31 @@ function blueskyColumns(settings) {
             const box=borderBoxSize?.[0];
             const size=target===postsContainer ? contentRect.width :
                 box ? `${box.inlineSize}:${box.blockSize}` : `${contentRect.width}:${contentRect.height}`;
-            if (sizes.get(target) !== size) { sizes.set(target, size); changed = true; }
+            if (sizes.get(target) === size) continue;
+            sizes.set(target, size);
+            if (rows.has(target)) dirty.add(target);
+            else if (target === postsContainer || target === grid?.left) full = true;
+            else continue; // A detached observer can still have a queued delivery.
+            changed = true;
         }
-        if (changed) scheduleLayout();
+        if (changed) queueFrame();
     });
     function releaseRow(row) {
         resizeObserver.unobserve(row);
         sizes.delete(row);
+        metrics.delete(row);
         row.classList.remove('ffb-item','ffb-empty');
         for (const name of ['--ffb-x', '--ffb-y', '--ffb-width']) row.style.removeProperty(name);
         ownStyles.set(row, row.getAttribute('style'));
         columns.delete(row);
     }
     function releaseFeed() {
+        if (grid) {
+            resizeObserver.unobserve(grid.left);
+            sizes.delete(grid.left);
+        }
+        grid = null;
+        dirty.clear();
         for (const row of rows) releaseRow(row);
         rows.clear();
         if (postsContainer) {
@@ -78,7 +98,30 @@ function blueskyColumns(settings) {
         }
         return null;
     }
+    function syncRows(discover) {
+        const next = new Set();
+        for (const row of postsContainer.children) {
+            if ((discover || !rows.has(row) || dirty.has(row)) && getComputedStyle(row).position === 'fixed') continue;
+            next.add(row);
+            if (!discover && !rows.has(row)) dirty.add(row);
+        }
+        for (const row of rows) if (!next.has(row)) {
+            dirty.delete(row);
+            releaseRow(row);
+        }
+        rows = next;
+    }
     function layout() {
+        const changedList = membership;
+        membership = false;
+        if (!full && grid && grid.path === location.pathname && postsContainer.isConnected) {
+            if (changedList) syncRows(false);
+            update(dirty, changedList);
+            dirty.clear();
+            return;
+        }
+        full = false;
+        dirty.clear();
         const main = document.querySelector('main, [role="main"]');
         const left = document.querySelector('nav[role="navigation"]');
         const active = innerWidth >= 800 && !/^\/messages(?:\/|$)/.test(location.pathname) && Boolean(main && left && left.offsetWidth);
@@ -119,15 +162,22 @@ function blueskyColumns(settings) {
         if (!feed) return;
         if (count !== numOfColumns) { numOfColumns = count; columns = new WeakMap(); }
         toggle(feed, 'ffb-list', true);
-        const nextRows = new Set([...feed.children].filter(node => getComputedStyle(node).position !== 'fixed'));
-        for (const row of rows) if (!nextRows.has(row)) releaseRow(row);
-        rows = nextRows;
+        syncRows(true);
         const width = feed.clientWidth;
         const columnWidth = Math.max(1, (width - gap * (count - 1)) / count);
-        // Apply all width changes first. Interleaving placement and
-        // measurement forces the browser to reflow for every single row.
+        if (grid && grid.left !== left) {
+            resizeObserver.unobserve(grid.left);
+            sizes.delete(grid.left);
+        }
+        resizeObserver.observe(left, {box:'border-box'});
+        grid = {left, path:location.pathname, count, gap, width, columnWidth};
+        update(rows, true);
+    }
+    function update(changed, reposition) {
+        const {width, columnWidth, count, gap} = grid;
+        // Separate width writes from height reads, including during a resize.
         const items = [];
-        for (const row of rows) {
+        for (const row of changed) {
             const posts = [...row.querySelectorAll('[data-testid^="feedItem-by-"]')];
             const empty = posts.length && posts.every(post=>post.closest('.ff-filtered'));
             toggle(row,'ffb-empty',!!empty);
@@ -135,45 +185,81 @@ function blueskyColumns(settings) {
             const card = posts.length > 0 || Boolean(threadLink);
             toggle(row, 'ffb-item', true);
             setVariable(row, '--ffb-width', (card ? columnWidth : width)+'px');
-            items.push({row,posts,card,threadLink});
+            // Bluesky marks split thread continuations with a zero top border.
+            const selector = '[style*="border-top-width"]';
+            const border = posts[0]?.matches(selector) ? posts[0] : posts[0]?.querySelector(selector);
+            const linked = Boolean(threadLink) || border?.style.borderTopWidth === '0px';
+            items.push({row, posts, card, linked});
         }
-        for(const item of items){
-            const row=item.row,css=getComputedStyle(row);
-            item.marker = css.pointerEvents === 'none' && css.zIndex === '-1';
-            item.height = row.getBoundingClientRect().height;
-            item.skip = css.display === 'none' || css.visibility === 'hidden' ||
-                (item.posts.length && item.posts.every(post => !post.offsetWidth || getComputedStyle(post).visibility === 'hidden'));
+        for (const {row,posts,card,linked} of items) {
+            const css = getComputedStyle(row);
+            const marker = css.pointerEvents === 'none' && css.zIndex === '-1';
+            const height = row.getBoundingClientRect().height;
+            const skip = css.display === 'none' || css.visibility === 'hidden' ||
+                (posts.length > 0 && posts.every(post => !post.offsetWidth || getComputedStyle(post).visibility === 'hidden'));
+            const old = metrics.get(row);
+            if (!old) resizeObserver.observe(row, {box:'border-box'});
+            if (old && old.height === height && old.skip === skip && old.card === card &&
+                old.linked === linked && old.marker === marker && (skip ||
+                (row.style.getPropertyValue('--ffb-x') === old.x && row.style.getPropertyValue('--ffb-y') === old.y))) continue;
+            metrics.set(row, {height, skip, card, linked, marker});
+            reposition = true;
         }
+        if (!reposition) return;
+        // Reuse measured sizes and stable column choices. Only write moved rows.
         const heights = Array(count).fill(0);
         let previousColumn = null;
-        for (const {row,posts,card,threadLink,marker,height,skip} of items) {
-            if(skip){columns.delete(row);previousColumn=null;continue;}
-            // shortcut: Bluesky marks split thread continuations with a zero top border; revisit if its feed markup changes.
-            const border = posts[0] && posts[0].matches('[style*="border-top-width"]') ? posts[0] : posts[0] && posts[0].querySelector('[style*="border-top-width"]');
-            const continuation = previousColumn !== null && (Boolean(threadLink) || border && border.style.borderTopWidth === '0px');
+        for (const row of rows) {
+            const item = metrics.get(row);
+            const {card, linked, height, marker, skip} = item;
+            if (skip) { columns.delete(row); previousColumn = null; continue; }
+            const continuation = previousColumn !== null && linked;
             const column = card ? (continuation ? previousColumn : columns.has(row) ? columns.get(row) : heights.indexOf(Math.min(...heights))) : 0;
             const top = card ? heights[column] - (continuation ? gap : 0) : Math.max(...heights);
-            setVariable(row, '--ffb-x', `${card ? column * (columnWidth + gap) : 0}px`);
-            setVariable(row, '--ffb-y', `${top}px`);
+            const x = (card ? column * (columnWidth + gap) : 0)+'px', y = top+'px';
+            if (item.x !== x) { setVariable(row, '--ffb-x', x); item.x = x; }
+            if (item.y !== y) { setVariable(row, '--ffb-y', y); item.y = y; }
             // Absolute cards leave no flow space; move the native end detector below them to avoid runaway loading.
             if (marker) continue;
-            resizeObserver.observe(row,{box:'border-box'});
             if (!height) continue;
             if (card) { heights[column] = top + height + gap; columns.set(row, column); previousColumn = column; }
             else { heights.fill(top + height + gap); previousColumn = null; }
         }
-        setVariable(feed, '--ffb-height', `${Math.max(...heights)}px`);
+        setVariable(postsContainer, '--ffb-height', `${Math.max(...heights)}px`);
     }
     const observer = new MutationObserver(records => {
-        if (records.some(record => record.type === 'childList' || record.attributeName !== 'style' ||
-            ownStyles.get(record.target) !== record.target.getAttribute('style'))) scheduleLayout();
+        for (const {target,attributeName,addedNodes} of records) {
+            if (attributeName === 'style') {
+                if (ownStyles.get(target) === target.getAttribute('style')) continue;
+                // Restoring the same style later is a page edit, not our own write.
+                ownStyles.delete(target);
+            }
+            // The left rail only contributes its width, tracked by ResizeObserver.
+            if (grid && grid.left.contains(target) && grid.left.classList.contains('ffb-left-nav')) continue;
+            if (target === postsContainer && !attributeName) {
+                // React can recycle a hidden row while detached between frames.
+                for (const node of addedNodes) if (rows.has(node)) dirty.add(node);
+                membership = true;
+                continue;
+            }
+            const row = rows.has(target) ? target : target.closest('.ffb-item');
+            if (!grid || !rows.has(row) || (target === row && getComputedStyle(row).position === 'fixed')) {
+                scheduleLayout();
+                return;
+            }
+            dirty.add(row);
+        }
+        if (dirty.size || membership) queueFrame();
     });
     observer.observe(root, {childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden', 'aria-hidden']});
     window.addEventListener('popstate', scheduleLayout);
     window.addEventListener('pageshow', scheduleLayout);
     window.addEventListener('resize', scheduleLayout);
     scheduleLayout();
-    return {schedule:scheduleLayout, close() {
+    return {schedule() {
+        // Filter visibility is already observed on the post itself.
+        if (!grid || grid.path !== location.pathname) scheduleLayout();
+    }, close() {
         closed=true;
         observer.disconnect();
         resizeObserver.disconnect();

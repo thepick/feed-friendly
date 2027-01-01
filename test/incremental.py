@@ -14,8 +14,8 @@ with session():
     for variant,layout in variants.items():
         go('about:blank')
         result=js("""const redditCSS=arguments[0],current=arguments[1],siteFor=()=>'reddit',read=[];
-        function measure(node){read.push(node.id);return node.offsetHeight}
-        """+layout.replace('slot.node.offsetHeight','measure(slot.node)')+"""
+        function traceHeightRead(node){read.push(node.id);return node.offsetHeight}
+        """+layout.replace('slot.node.offsetHeight','traceHeightRead(slot.node)')+"""
         return (async()=>{
             document.body.innerHTML='<style>body{margin:0}shreddit-app,main,shreddit-feed,article,faceplate-partial{display:block}article[hidden]{display:none}</style><shreddit-app><main><shreddit-feed><faceplate-partial id="more" method="get" style="height:20px"></faceplate-partial></shreddit-feed></main></shreddit-app>';
             const feed=document.querySelector('shreddit-feed'),loader=feed.lastElementChild;
@@ -75,6 +75,15 @@ with session():
             if(capped.offsetWidth || capped.classList.contains('ffr-card'))bad.push('collapsed maximum');
             capped.remove();probe.remove();zero.remove();off.remove();invisible.remove();await settle();check('probe removed');
             if(current){
+                // Moving two posts or reusing one ID must not measure unrelated rows.
+                const swap=(a,b)=>a.parentNode.insertBefore(a,b);
+                read.length=0;swap(cards[6],cards[5]);await settle();check('swap');
+                if(!read.includes('card5') || !read.includes('card6') || read.some(id=>!['card5','card6','more'].includes(id)))bad.push('swap reads '+read);
+                swap(cards[5],cards[6]);await settle();
+                read.length=0;cards[5].id='replacement';cards[5].style.height='341px';
+                await settle();check('replacement');
+                if(!read.includes('replacement') || read.some(id=>!['replacement','more'].includes(id)))bad.push('replacement reads '+read);
+                cards[5].id='card5';cards[5].style.height='180px';await settle();
                 // The loader is always measured by a structural pass.
                 const event=()=>document.createElement('feed-serving-event');
                 const meta=event(),space=document.createTextNode('  '),comment=document.createComment('marker');
@@ -163,6 +172,3 @@ with session():
         assert not result['bad'] and not result['moved'] and result['newReads']==25,result
         if variant=='current':assert result['oldReads']==0,result
         elif Path(sys.argv[1]).name=='Feed-Friendly-2026.12.29.1057.xpi':assert result['oldReads']==30,result
-
-
-

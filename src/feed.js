@@ -173,8 +173,10 @@ function attachFeed(root, site, config, context, onDecision, onLayout, session, 
                 waiting.delete(node);
                 batch.push(check(node));
                 if (batch.length === 32) break;
-                // Yield between expensive reads, keeping the same cap on worker jobs.
-                if(site==='reddit' && waiting.size && performance.now()-start>=8){
+                // Inoreader's literal matches run in microtasks after the reads.
+                // Limit each burst without waiting for the regex workers to finish.
+                if(waiting.size && ((site==='inoreader' && batch.length%4===0) ||
+                    (site==='reddit' && performance.now()-start>=8))){
                     await new Promise(resolve=>setTimeout(resolve,0));
                     if(closed)break;
                     start=performance.now();
@@ -200,7 +202,7 @@ function attachFeed(root, site, config, context, onDecision, onLayout, session, 
         return drain();
     }
     function relevantClasses(value){
-        return (value||'').split(/\s+/).filter(c=>/^(ar|article_(?:reader|full_contents|.*(?:title|content|author|feed_name|picture|title_link|summary))|snippet)$/.test(c)).sort().join(' ');
+        return (value||'').split(/\s+/).filter(c=>/^(ar|article_(?:reader|full_contents|author_name|.*(?:title|content|author|feed_name|picture|title_link|summary))|snippet)$/.test(c)).sort().join(' ');
     }
     const observer = new MutationObserver(records => {
         if(arrivals && records.some(record=>record.removedNodes.length))arrivals.prune();
@@ -229,12 +231,15 @@ function attachFeed(root, site, config, context, onDecision, onLayout, session, 
         collect(event.target,waiting,false);
         if (waiting.size) drain();
     }
-    root.addEventListener('load',imageChanged,true);
-    root.addEventListener('error',imageChanged,true);
+    // Inoreader reads image alt text only. Its byline can appear via rel="author".
+    if(site!=='inoreader'){
+        root.addEventListener('load',imageChanged,true);
+        root.addEventListener('error',imageChanged,true);
+    }
     observer.observe(root,{attributeOldValue:site==='inoreader',subtree:true, childList:true, characterData:true, attributes:true,
-        attributeFilter:['href','title','post-title','content-href','alt','src','aria-label','data-testid',
-            'aria-hidden','role','srcset','permalink','slot','name','subreddit-type','data-subreddit-type',
-            'data-aid','data-author','author','data-subreddit','data-subreddit-prefixed','subreddit-name','subreddit-prefixed-name','data-fullname','id'].concat(site==='inoreader'?['class']:[])});
+        attributeFilter:['href','title','post-title','content-href','alt','aria-label','data-testid',
+            'aria-hidden','role','permalink','slot','name','subreddit-type','data-subreddit-type',
+            'data-aid','data-author','author','data-subreddit','data-subreddit-prefixed','subreddit-name','subreddit-prefixed-name','data-fullname','id'].concat(site==='inoreader'?['class','rel']:['src','srcset'])});
     return {
         refresh,
         clearArrivals(){arrivals?.clear();},
