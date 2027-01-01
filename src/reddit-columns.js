@@ -35,9 +35,71 @@ function redditGridMemory(){
     const sizes=new WeakMap();
     /** @type {WeakMap<Element,number[]>} */
     const spaces=new WeakMap();
+    // Remember a post's first placement group across Reddit's placeholder swaps.
+    // Later arrivals start a new group, even when their timestamp is newer.
+    /** @type {WeakMap<Element,{id:string,parent:HTMLElement,batch:number,time:number}>} */
+    const news=new WeakMap();
+    let batch=0;
+    /** @param {RedditGridSlot[]} slots @param {RedditGridSlot[]} prior @param {number} prefix */
+    function newsOrder(slots,prior,prefix){
+        // A restored tail can belong near the start of an earlier group.
+        for(let i=prefix;prefix && i<slots.length;i++){
+            if(news.has(slots[i].node)){prefix=0;break;}
+        }
+        // A growing feed usually needs only the new tail. Never rescan the
+        // already measured prefix just to add another page of stories.
+        const result=prior.slice(0,prefix);
+        /** @type {Map<number,number[]>} */
+        const groups=new Map();
+        let fresh=0;
+        for(let i=prefix;i<slots.length;i++){
+            const {node,id,parent}=slots[i];
+            result.push(slots[i]);
+            let key=news.get(node);
+            const space=node.classList.contains('virtualized-placeholder');
+            if(key && (key.parent!==parent || (!space && key.id!==id))){
+                news.delete(node);key=undefined;
+            }
+            if(key)fresh=0;
+            if(!key && !space && id && node.localName==='article'){
+                const post=node.querySelector('shreddit-post');
+                const time=Date.parse(post?.getAttribute('created-timestamp')||'');
+                if(post?.id===id && Number.isFinite(time) &&
+                    !post.matches('[stickied],[pinned],[promoted],[is-promoted],[is-pinned],[is-stickied]')){
+                    if(!fresh || fresh>=30 || parent!==slots[i-1].parent){
+                        batch++;
+                        fresh=0;
+                    }
+                    fresh++;
+                    key={id,parent,time,batch};
+                    news.set(node,key);
+                }
+            }
+            if(!key){fresh=0;continue;}
+            const indices=groups.get(key.batch);
+            if(indices)indices.push(i);
+            else groups.set(key.batch,[i]);
+        }
+        // Only fill the group's own positions. Restoring a hidden post in the
+        // middle must not split a group and shuffle the old cards around it.
+        for(const indices of groups.values()){
+            if(indices.length<2)continue;
+            const group=indices.map(i=>slots[i]);
+            // Stable sort keeps Reddit's order when timestamps match.
+            group.sort((a,b)=>(news.get(b.node)?.time??0)-(news.get(a.node)?.time??0));
+            for(let j=0;j<indices.length;j++)result[indices[j]]=group[j];
+        }
+        return result;
+    }
     /** @param {Element} source @param {Element} target */
     function transfer(source,target){
-        if(!target.classList.contains('virtualized-placeholder'))return;
+        const placeholder=target.classList.contains('virtualized-placeholder');
+        if(batch && (placeholder || target.localName==='article')){
+            const key=news.get(source);
+            if(key)news.set(target,key);
+            else if(placeholder)news.delete(target);
+        }
+        if(!placeholder)return;
         spaces.delete(target);
         if(source.classList.contains('ff-filtered')){spaces.set(target,[]);return;}
         const values=sizes.get(source);
@@ -93,7 +155,7 @@ function redditGridMemory(){
         }
         return {top,column:col};
     }
-    return {sizes,changes,column,remember,reserve,saveHeight,priorHeight,bulkReturn};
+    return {sizes,changes,column,remember,reserve,saveHeight,priorHeight,bulkReturn,newsOrder};
 }
 /** @param {RedditGridSettings} settings @param {(spaces:number,ms:number,reused:number)=>void} [onPosition] @param {(list:HTMLElement)=>void} [beforeMeasure] */
 function redditColumns(settings,onPosition,beforeMeasure) {
@@ -120,6 +182,8 @@ function redditColumns(settings,onPosition,beforeMeasure) {
     root.classList.toggle('ffr-auto-hide-r-sidebar-feed-pages',settings.autoHideRSidebarFeedPages);
     /** @type {RedditGridSlot[]} */
     let ordered=[];
+    // Keep prefix measurements in native order. Only placement uses News order.
+    let placement=ordered;
     /** @type {HTMLElement | null} */
     let loader=null;
     let dirty=true, measuredWidth=0, observedWidth=-1, navWidth='';
@@ -236,7 +300,7 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         }
         root.classList.remove('ffr-feed-page');
         feed=wrapper=loader=null;
-        ordered=[];hiddenCards.clear();measuredWidth=columns=0;appendedFrom=null;
+        ordered=[];placement=ordered;hiddenCards.clear();measuredWidth=columns=0;appendedFrom=null;
     }
     /** @param {HTMLElement} list */
     function findLoader(list) {
@@ -256,7 +320,9 @@ function redditColumns(settings,onPosition,beforeMeasure) {
             if(hiddenCards.size){
                 for(const node of hiddenCards)if(node.classList.contains('ff-filtered'))release(node);
                 hiddenCards.clear();
+                const native=placement===ordered;
                 ordered=ordered.filter(slot=>posts.has(slot.node));
+                placement=native?ordered:placement.filter(slot=>posts.has(slot.node));
             }
             position(columns);
             return;
@@ -378,6 +444,8 @@ function redditColumns(settings,onPosition,beforeMeasure) {
             slot.height=slot.node.offsetHeight;
         }
         appendedFrom=append && cardCount>prefix ? prefix : null;
+        const news=onFeed?/^\/news\/?$/.test(location.pathname):placement!==previous;
+        placement=news && count>1?memory.newsOrder(ordered,placement,append && placement!==previous?prefix:0):ordered;
         columns=count;
         position(count);
     }
@@ -388,7 +456,7 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         const heights=Array(count).fill(0);
         /** @type {Map<HTMLElement, number[]>} */
         const groups=new Map();
-        for (const slot of ordered) {
+        for (const slot of placement) {
             const node=slot.node;
             if(node.classList.contains('virtualized-placeholder')){
                 const area=memory.reserve(node,heights);

@@ -23,11 +23,11 @@ def instrument(source,key):
     edit("'use strict';","""'use strict';
     const [variant,mode]=window.location.hash.slice(1).split('-');
     if(variant!=='"""+key+"""')return;
-    const location=new URL('https://www.reddit.com/r/popular/');
+    const location=new URL(mode.startsWith('news')?'https://www.reddit.com/news/':'https://www.reddit.com/r/popular/');
     const perf={grid:[],mut:[],read:[]};
     function timed(name,fn){const start=performance.now();try{return fn()}finally{perf[name].push(performance.now()-start)}}""")
     edit('frame = null; if (!closed) layout();',"frame = null; if (!closed) timed('grid',layout);")
-    edit('const observer = new MutationObserver(records => {\n        for (const record of records)',"const observer = new MutationObserver(records => timed('mut',()=>{\n        for (const record of records)")
+    edit('const observer = new MutationObserver(records => {\n        if(arrivals && records.some',"const observer = new MutationObserver(records => timed('mut',()=>{\n        if(arrivals && records.some")
     edit('    });\n    function imageChanged(event)', '    }));\n    function imageChanged(event)')
     edit('card: findPost, read, remember, outgoing','card: findPost, read:n=>timed(\'read\',()=>read(n)), remember, outgoing')
     start=code.rindex('loadCandidateWasm();')
@@ -61,6 +61,10 @@ with fixtures() as (fixture,base):
             print(key,mode,i,row['bad'],row['gaps'],row['p95'],row['grid'],row['mut'],row['hide'],flush=True)
             assert not row['bad'],row
             go('about:blank')
+            return row
         for i in range(pairs):
             for mode in modes:
-                for key in (['base','new'] if i%2==0 else ['new','base']):run(key,mode,i)
+                order=['base','new'] if i%2==0 else ['new','base']
+                rows={key:run(key,mode,i) for key in order}
+                if mode.startswith('news'):
+                    assert rows['new']['reversals']<rows['base']['reversals'],rows
