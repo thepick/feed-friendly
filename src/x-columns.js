@@ -128,7 +128,9 @@ function xColumns(options,toast,recording=()=>false){
         if(!visit?.open || !home())return checkRoute();
         if(visit.until)return forget();
         clearTimeout(expiry);
-        visit.until=performance.now()+4000;
+        // A distant virtual window may take several seconds to mount.
+        // Give the card its own settling interval once it actually exists.
+        visit.until=performance.now()+12000;
         schedule();
         expiry=setTimeout(restore,60);
     }
@@ -143,7 +145,10 @@ function xColumns(options,toast,recording=()=>false){
             if(item){
                 const delta=item.article.getBoundingClientRect().top-visit.top;
                 if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
-                visit.found=true;
+                if(!visit.found){
+                    visit.found=true;
+                    visit.until=performance.now()+4000;
+                }
             }else if(!visit.found && !visit.tried && Math.abs(scrollY-visit.y)>2){
                 // Request the old virtual window once if X restored a different section.
                 visit.tried=true;

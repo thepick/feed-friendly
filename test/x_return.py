@@ -50,6 +50,7 @@ with fixtures() as (target,base), session(target):
                 if(Math.abs(scrollY-startY)>2)return;
                 removeEventListener('scroll',recover);
                 list.prepend(...missing);rebase(2380);
+                setTimeout(()=>scrollTo(0,2310),310);
             };
             addEventListener('scroll',recover);
             return;
@@ -57,7 +58,7 @@ with fixtures() as (target,base), session(target):
         if(window.changed)document.querySelector('nav').innerHTML='<a data-testid="AppTabBar_Profile_Link" href="/new">Account</a>';
         rebase(2380);scrollTo(0,2200);
         setTimeout(()=>scrollTo(0,2450),310);
-    },120));
+    },window.partial?4300:120));
     window.audit=()=>{
         let blocked=0;
         for(const n of rows()){
