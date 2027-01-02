@@ -91,7 +91,7 @@ function watchX(reader,owned,engine,onGap,onDecision,onResult,badge) {
         if(closed)return;
         clearCopies();
         const ctx=reader.context();
-        if(!ctx && xSearchActive(scope))return;
+        if(!ctx && (xSearchActive(scope) || reader.hold(scope)))return;
         if(!same(ctx,scope))clear();
         // A modal or a list replacement can temporarily remove the context.
         // Count by timeline and account, independent of mounted rows.
@@ -180,8 +180,8 @@ function watchX(reader,owned,engine,onGap,onDecision,onResult,badge) {
                 if(record)record.dirty=true;
             }else if(scope && node.contains(scope.list) && change.type==='attributes'){
                 refresh();
-            }else if(scope && !node.contains(scope.list) && !node.closest('main,nav,[data-app-frame-nav],[aria-modal],[role="dialog"]') &&
-                change.type!=='childList' && !node.closest('[data-testid="SideNav_AccountSwitcher_Button"]'))continue;
+            }else if(scope && !node.contains(scope.list) && !node.closest('main,nav,[data-app-frame-nav],[aria-modal],[role="dialog"],[role="alertdialog"]') &&
+                change.type!=='childList' && change.attributeName!=='role' && !node.closest('[data-testid="SideNav_AccountSwitcher_Button"]'))continue;
             changed=true;
         }
         if(!changed)return;

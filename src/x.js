@@ -24,9 +24,10 @@ function xReader(owned) {
         }
         return true;
     }
+    const modal='dialog[open],[aria-modal="true"],[role="dialog"],[role="alertdialog"]';
     function context() {
         if (location.origin!=='https://x.com' || !/^\/home\/?$/.test(location.pathname) || window.top!==window.self) return null;
-        if (Array.from(document.querySelectorAll('dialog[open],[aria-modal="true"],[role="dialog"]')).some(visible)) return null;
+        if (Array.from(document.querySelectorAll(modal)).some(visible)) return null;
         const tabs=Array.from(document.querySelectorAll('main [role="tab"][aria-selected="true"]')).filter(visible);
         if (tabs.length!==1) return null;
         const tab=tabs[0];
@@ -41,8 +42,22 @@ function xReader(owned) {
         if (hint && !/^urt:home:following(:|$)/.test(hint)) return null;
         if (list.closest('[aria-busy="true"]')) return null;
         const separate=Array.from(tab.closest('main').querySelectorAll('#cpftSeparatedTweetsTab')).some(visible);
+        return {list,tab,separate,mode:retweets?'Retweets':'Following',account:accountKey()};
+    }
+    function accountKey(){
         const account=document.querySelector('nav a[data-testid="AppTabBar_Profile_Link"],[data-app-frame-nav] a[aria-current="page"][href^="/user/"],[data-testid="SideNav_AccountSwitcher_Button"],[data-composer] a[href^="/"]');
-        return {list,separate,mode:retweets?'Retweets':'Following',account:account && (account.getAttribute('href')||account.getAttribute('aria-label')||account.textContent)};
+        return account && (account.getAttribute('href')||account.getAttribute('aria-label')||account.textContent);
+    }
+    // A confirmation can cover Home and temporarily make its background inert.
+    // Retain existing geometry and decisions only. context() still forbids reads.
+    function hold(scope){
+        if(!scope || !scope.list.isConnected || !/^\/home\/?$/.test(location.pathname) ||
+            !scope.tab.matches('[aria-selected=true]') || !scope.tab.closest('main')?.contains(scope.list) ||
+            (scope.mode==='Following'?scope.tab.dataset.pinnedTimeline!=='following':scope.tab.id!=='cpftSeparatedTweetsTab') ||
+            scope.account!==accountKey() || !scope.list.offsetWidth)return false;
+        const panels=Array.from(document.querySelectorAll(modal)).filter(visible);
+        return panels.length===1 && !panels[0].querySelector('textarea,input,[contenteditable=true]') &&
+            !!panels[0].querySelector('[data-testid="confirmationSheetConfirm"]');
     }
     function status(path) {
         const m=/^\/([A-Za-z0-9_]{1,15})\/status\/([1-9]\d*)\/?$/.exec(path||'');
@@ -156,6 +171,6 @@ function xReader(owned) {
         }
         return {mode:ctx?ctx.mode:null,posts};
     }
-    return {selector,card,read:row=>extract(row,context()),snapshot,context,extract};
+    return {selector,card,read:row=>extract(row,context()),snapshot,context,hold,extract};
 }
 

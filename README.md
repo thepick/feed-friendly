@@ -2,7 +2,7 @@
 
 Filter posts on Reddit, Bluesky, Inoreader and X with local keyword, account and regular expression rules. Each site has its own layout controls.
 
-## Current source build 2027.1.2.2151
+## Current source build 2027.1.2.2152
 
 If the columns appear only when you open the popup, check the site's access first. In Zen, right-click Feed Friendly, select **Manage Extension → Permissions and data**, and enable only the sites where you want automatic filtering. Reload those feeds. A page with no site access cannot start the content script or retry a settings read.
 

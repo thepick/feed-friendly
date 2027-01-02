@@ -3,7 +3,7 @@
 function xColumns(options,toast,recording=()=>false){
     const reader=xReader(),gap=12;
     const cell='data-ffx-cell',grid='data-ffx-grid';
-    let scope=null,frame=null,closed=false,suspended=false,failed=false;
+    let scope=null,frame=null,closed=false,suspended=false,failed=false,held=false;
     let cells=new Set(),watched=new Set(),groups=[],width=0;
     // Cache only geometry and date keys across virtual window changes.
     const slots=new Map(),base=document.createElement('style');
@@ -194,7 +194,7 @@ function xColumns(options,toast,recording=()=>false){
         verifyTimer=null;
         if(closed||failed||suspended||!scope)return;
         const ctx=reader.context();
-        if(!ctx && xSearchActive(scope)){invalidSince=invalidPasses=0;return;}
+        if(!ctx && (xSearchActive(scope) || reader.hold(scope))){invalidSince=invalidPasses=0;return;}
         if(!ctx || ctx.list!==scope.list || ctx.mode!==scope.mode)return schedule();
         // An idle feed may get no verification callbacks until the next fault.
         if(stableSince && performance.now()-stableSince>=5000)retried=false;
@@ -230,6 +230,8 @@ function xColumns(options,toast,recording=()=>false){
         if(closed||suspended||failed)return;
         const ctx=innerWidth>=800 && reader.context();
         if(!ctx && innerWidth>=800 && xSearchActive(scope))return;
+        held=!ctx && innerWidth>=800 && reader.hold(scope);
+        if(held)return;
         if(!ctx){clear();return;}
         const list=ctx.list;
         if(scope && (scope.list!==list || scope.mode!==ctx.mode || scope.account!==ctx.account))clear();
@@ -368,9 +370,24 @@ function xColumns(options,toast,recording=()=>false){
     }
     function align(resized=null){
         if(!scope || !groups.length)return;
+        // While confirmation is open X can remove its target and translate
+        // the rest of the window. Keep surviving posts at their last painted
+        // positions without measuring detached nodes or changing the anchors.
+        if(held){
+            const shifts=[];
+            for(const {key,row,article} of groups[0]){
+                const top=anchors.get(key);
+                if(top===undefined || row.parentElement!==scope.list || article.parentElement!==row ||
+                    row.dataset.key!==key)continue;
+                const delta=top+correction-scrollY-article.getBoundingClientRect().top;
+                if(Math.abs(delta)>1)shifts.push([row,(parseFloat(row.style.getPropertyValue('--ffx-top'))||0)+delta]);
+            }
+            for(const [row,shift] of shifts)dimension(row,'--ffx-top',shift);
+            return;
+        }
         const listBox=scope.list.getBoundingClientRect(),listTop=listBox.top;
         const positions=new Map(),updates=[],y=scrollY;
-        let start,end,anchor,nearest,firstRun=true,paintEnd=-Infinity,laterEnd=-Infinity;
+        let start,end,anchor,nearest,stationary=false,firstRun=true,paintEnd=-Infinity,laterEnd=-Infinity;
         const now=performance.now();
         const count=scope.count;
         let floor=listTop,expires=Infinity;
@@ -498,8 +515,9 @@ function xColumns(options,toast,recording=()=>false){
                         const screen=old+correction-y;
                         const distance=Math.max(0,-screen-box.height,screen-innerHeight);
                         if(!distance){
+                            if(Math.abs(docTop-old)<=1)stationary=true;
                             const score=Math.abs(screen-innerHeight*.3);
-                            if(!anchor || score<anchor.score)anchor={delta:docTop-old,score};
+                            if(!anchor || score<anchor.score)anchor={delta:docTop-old,score,column,old};
                         }else if(distance<innerHeight && (!nearest || distance<nearest.distance))
                             nearest={delta:docTop-old,distance};
                     }
@@ -508,6 +526,17 @@ function xColumns(options,toast,recording=()=>false){
             }
             floor=Math.max(...heights);
             if(firstRun)end=floor;
+        }
+        // Removing a visible post closes space in just its own column.
+        // Do not propagate that local shift to unaffected columns.
+        if(stationary && anchor && anchor.delta < -2 && y===priorY){
+            for(const [key,top] of anchors){
+                if(top>=anchor.old || positions.has(key))continue;
+                const removed=slots.get(key);
+                if(removed?.column===anchor.column && top+correction+removed.height>y){
+                    anchor.delta=0;break;
+                }
+            }
         }
         // X can revise its estimate above the entire mounted window.
         // Offset the visible contents together, leaving the scroll position,
@@ -608,7 +637,7 @@ function xColumns(options,toast,recording=()=>false){
                     node.parentElement!==parent && parent.firstElementChild?.matches('[role=article]'))continue;
             }
             if(node.closest('button,[role="button"],[data-engagement-action]') && !node.closest('[role="tab"],[data-testid="SideNav_AccountSwitcher_Button"]'))continue;
-            if(scope && !scope.list.contains(node) && !node.contains(scope.list) &&
+            if(!held && scope && !scope.list.contains(node) && !node.contains(scope.list) &&
                 !node.closest('main,nav,[role="dialog"],[aria-modal],[data-app-frame-nav]') && mutation.type!=='childList')continue;
             dirty=true;
         }
