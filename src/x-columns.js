@@ -89,14 +89,24 @@ function xColumns(options,toast,recording=()=>false){
     // measurements cannot describe the inline timeline.
     let settling=null;
     function expanded(){return scope && home() && document.fullscreenElement;}
-    function mediaChange(){
+    function mediaChange(event){
+        if(event.type==='fullscreenchange' && visit?.media){
+            if(document.fullscreenElement){
+                const row=document.fullscreenElement.closest('li[data-ffx-cell]');
+                if(row && row.dataset.key!==visit.key)forget();
+                else{
+                    visit.full=true;
+                    clearTimeout(expiry);expiry=setTimeout(forget,600000);
+                }
+            }else if(visit.full && home())beginRestore(3000);
+        }
         clearTimeout(verifyTimer);verifyTimer=null;invalidSince=invalidPasses=0;
         clearTimeout(settling);
         settling=setTimeout(()=>{settling=null;schedule();},500);
         schedule();
     }
 
-    // Remember one same-tab journey, never the post DOM or its contents.
+    // Remember one same-tab post or fullscreen transition, never the post DOM or its contents.
     let visit=null,expiry=null;
     function forget(){
         clearTimeout(expiry);visit=null;
@@ -105,32 +115,41 @@ function xColumns(options,toast,recording=()=>false){
         if(visit?.until)forget();
     }
     function clicked(e){
-        if(!scope || !home() || !e.isTrusted || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)return;
+        if(!scope || !home() || expanded() || !e.isTrusted || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)return;
         forget();
         const row=e.target.closest('li[data-ffx-cell]');
-        if(!cells.has(row) || e.target.closest('button,[role=button],video,input,textarea,[role=slider],[contenteditable=true]'))return;
+        if(!cells.has(row))return;
+        const control=e.target.closest('button,[role=button],video,input,textarea,[role=slider],[contenteditable=true]');
+        // Capture the inline coordinates before X enlarges or moves the video.
+        // Only fullscreenchange can activate a media return.
+        const media=!!control && !!row.querySelector('video');
+        if(control && !media)return;
         const post=e.target.closest('[role=article][data-href]');
         const link=e.target.closest('a[href]');
         if(!post || (link && (link.target==='_blank' || link.pathname!==post.dataset.href)))return;
-        visit={path:post.dataset.href,key:row.dataset.key,top:row.firstElementChild.getBoundingClientRect().top,
+        visit={media,path:post.dataset.href,key:row.dataset.key,top:row.firstElementChild.getBoundingClientRect().top,
             y:scrollY,account:scope.account,mode:scope.mode,count:scope.count,width,slots:new Map(slots)};
         expiry=setTimeout(forget,1800);
     }
     function checkRoute(){
         if(!visit || home())return;
-        if(visit.until || location.pathname!==visit.path)return forget();
+        if(visit.media || visit.until || location.pathname!==visit.path)return forget();
         if(!visit.open){
             visit.open=true;
             clearTimeout(expiry);expiry=setTimeout(forget,600000);
         }
     }
     function back(){
+        if(visit?.media)return forget();
         if(!visit?.open || !home())return checkRoute();
         if(visit.until)return forget();
-        clearTimeout(expiry);
         // A distant virtual window may take several seconds to mount.
         // Give the card its own settling interval once it actually exists.
-        visit.until=performance.now()+12000;
+        beginRestore(12000);
+    }
+    function beginRestore(duration){
+        clearTimeout(expiry);
+        visit.until=performance.now()+duration;
         schedule();
         expiry=setTimeout(restore,60);
     }
@@ -147,7 +166,7 @@ function xColumns(options,toast,recording=()=>false){
                 if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
                 if(!visit.found){
                     visit.found=true;
-                    visit.until=performance.now()+4000;
+                    if(!visit.media)visit.until=performance.now()+4000;
                 }
             }else if(!visit.found && !visit.tried && Math.abs(scrollY-visit.y)>2){
                 // Request the old virtual window once if X restored a different section.

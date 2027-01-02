@@ -116,6 +116,7 @@ with fixtures() as (target,base), session(target):
         if lane!=2:js("clearInterval(timer);player.remove()")
     js("""
         window.drops=0;
+        window.beforeFull=[box(player.parentElement).x,box(player.parentElement).y];
         new MutationObserver(ms=>window.drops+=ms.filter(m=>m.oldValue!==null).length)
             .observe(list,{attributes:true,attributeOldValue:true,attributeFilter:['data-ffx-grid']});
         document.onfullscreenchange=()=>{
@@ -126,11 +127,23 @@ with fixtures() as (target,base), session(target):
     press("player.lastChild")
     wait("document.fullscreenElement===player")
     time.sleep(4.5)
-    js("document.exitFullscreen()")
+    js("""document.exitFullscreen().then(()=>{
+        // A pop-out can trigger a second timeline update after fullscreen exits.
+        setTimeout(()=>{rebase(2730);scrollTo(0,3790)},280);
+    })""")
     wait("!document.fullscreenElement")
     time.sleep(1.2)
     print("Fullscreen drops, restored cards",js("return [drops,rows().length]"))
     assert js("return drops===0 && rows().length===36")
+    drift=js("return [box(player.parentElement).x-beforeFull[0],box(player.parentElement).y-beforeFull[1]]")
+    print("Fullscreen exit drift",drift)
+    assert max(map(abs,drift))<=2
+    rpc('WebDriver:PerformActions',actions=[dict(type='key',id='kbd',actions=[
+        dict(type='keyDown',value='\ue010'),dict(type='keyUp',value='\ue010')])])
+    time.sleep(.45)
+    assert js("return scrollY>4200")
+    js("rebase(2380);scrollTo(0,2690)")
+    time.sleep(.35)
     assert max(drifts)<=2 and not blocked, (drifts,blocked)
 
     for mode in ('partial','interrupt','changed'):
