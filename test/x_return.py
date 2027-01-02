@@ -114,7 +114,7 @@ with fixtures() as (target,base), session(target):
         wait("v.paused")
         print('Play/pause',lane)
         if lane!=2:js("clearInterval(timer);player.remove()")
-    for scenario in ('normal','resize','interrupt'):
+    for scenario in ('normal','resize','slow','interrupt'):
         transient=scenario!='normal'
         js("""
             window.drops=0;
@@ -140,7 +140,7 @@ with fixtures() as (target,base), session(target):
         if transient:
             wait("box(player.parentElement).width<initialWidth")
             js("window.narrowWidth=box(player.parentElement).width;scrollTo(0,3150)")
-            time.sleep(.35)
+            time.sleep(4 if scenario in ("slow","interrupt") else .35)
             assert js("return Math.abs(scrollY-3150)<2"), "Restored while still narrow"
             if scenario=='interrupt':
                 rpc('WebDriver:PerformActions',actions=[dict(type='key',id='kbd',actions=[

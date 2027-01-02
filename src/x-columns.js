@@ -149,7 +149,9 @@ function xColumns(options,toast,recording=()=>false){
     }
     function beginRestore(duration){
         clearTimeout(expiry);
-        visit.until=performance.now()+duration;
+        const now=performance.now();
+        visit.until=now+duration;
+        if(visit.media)visit.deadline=now+12000;
         schedule();
         expiry=setTimeout(restore,60);
     }
@@ -157,10 +159,20 @@ function xColumns(options,toast,recording=()=>false){
         if(scope.mode!==visit.mode || scope.account!==visit.account || performance.now()>=visit.until){
             forget();return false;
         }
-        if(scope.count===visit.count && width===visit.width)return true;
-        // Zen can briefly resize the timeline while leaving fullscreen.
-        // Keep the inline snapshot, but never apply it at the wrong width.
-        if(!visit.media)forget();
+        if(scope.count===visit.count && width===visit.width){
+            if(visit.waiting){
+                visit.waiting=false;
+                visit.until=Math.min(visit.deadline,performance.now()+3000);
+            }
+            return true;
+        }
+        // Zen may leave the timeline narrow while opening the pop-out.
+        // Allow a slow resize without extending scroll correction at normal
+        // width. Repeated resizes cannot move the original deadline.
+        if(visit.media){
+            visit.waiting=true;
+            visit.until=visit.deadline;
+        }else forget();
         return false;
     }
     function restore(){
