@@ -114,34 +114,61 @@ with fixtures() as (target,base), session(target):
         wait("v.paused")
         print('Play/pause',lane)
         if lane!=2:js("clearInterval(timer);player.remove()")
-    js("""
-        window.drops=0;
-        window.beforeFull=[box(player.parentElement).x,box(player.parentElement).y];
-        new MutationObserver(ms=>window.drops+=ms.filter(m=>m.oldValue!==null).length)
-            .observe(list,{attributes:true,attributeOldValue:true,attributeFilter:['data-ffx-grid']});
-        document.onfullscreenchange=()=>{
-            const n=player.parentElement;
-            n.style.minWidth=document.fullscreenElement?'3000px':'';
-            document.body.append(document.createElement('span'));
-        }""")
-    press("player.lastChild")
-    wait("document.fullscreenElement===player")
-    time.sleep(4.5)
-    js("""document.exitFullscreen().then(()=>{
-        // A pop-out can trigger a second timeline update after fullscreen exits.
-        setTimeout(()=>{rebase(2730);scrollTo(0,3790)},280);
-    })""")
-    wait("!document.fullscreenElement")
-    time.sleep(1.2)
-    print("Fullscreen drops, restored cards",js("return [drops,rows().length]"))
-    assert js("return drops===0 && rows().length===36")
-    drift=js("return [box(player.parentElement).x-beforeFull[0],box(player.parentElement).y-beforeFull[1]]")
-    print("Fullscreen exit drift",drift)
-    assert max(map(abs,drift))<=2
-    rpc('WebDriver:PerformActions',actions=[dict(type='key',id='kbd',actions=[
-        dict(type='keyDown',value='\ue010'),dict(type='keyUp',value='\ue010')])])
-    time.sleep(.45)
-    assert js("return scrollY>4200")
+    for scenario in ('normal','resize','interrupt'):
+        transient=scenario!='normal'
+        js("""
+            window.drops=0;
+            rebase(2380);scrollTo(0,2690);
+        """)
+        time.sleep(.4)
+        js("""
+            window.initialWidth=box(player.parentElement).width;window.beforeFull=[box(player.parentElement).x,box(player.parentElement).y];
+            window.gridWatcher=new MutationObserver(ms=>window.drops+=ms.filter(m=>m.oldValue!==null).length);
+            gridWatcher.observe(list,{attributes:true,attributeOldValue:true,attributeFilter:['data-ffx-grid']});
+            document.onfullscreenchange=()=>{
+                const n=player.parentElement;
+                n.style.minWidth=document.fullscreenElement?'3000px':'';
+                document.body.append(document.createElement('span'));
+            }""")
+        press("player.lastChild")
+        wait("document.fullscreenElement===player")
+        time.sleep(.65 if transient else 4.5)
+        js("""window.transient=arguments[0];document.exitFullscreen().then(()=>{
+            if(transient)list.style.setProperty('max-width','85%','important');
+        })""",transient)
+        wait("!document.fullscreenElement")
+        if transient:
+            wait("box(player.parentElement).width<initialWidth")
+            js("window.narrowWidth=box(player.parentElement).width;scrollTo(0,3150)")
+            time.sleep(.35)
+            assert js("return Math.abs(scrollY-3150)<2"), "Restored while still narrow"
+            if scenario=='interrupt':
+                rpc('WebDriver:PerformActions',actions=[dict(type='key',id='kbd',actions=[
+                    dict(type='keyDown',value='\ue010'),dict(type='keyUp',value='\ue010')])])
+                time.sleep(.45)
+                js("list.style.removeProperty('max-width')")
+                wait("box(player.parentElement).width===initialWidth")
+                time.sleep(.55)
+                print('Interrupted while narrow',js('return scrollY'))
+                assert js("return scrollY>4200 && drops===0")
+                js("gridWatcher.disconnect()")
+                continue
+            js("list.style.removeProperty('max-width')")
+            wait("box(player.parentElement).width===initialWidth")
+            print('Card widths',js("return [initialWidth,narrowWidth,box(player.parentElement).width]"))
+        # A pop-out can trigger another update after fullscreen exits.
+        js("setTimeout(()=>{rebase(2730);scrollTo(0,3790)},280)")
+        time.sleep(1.2)
+        print("Fullscreen drops, restored cards",js("return [drops,rows().length]"))
+        assert js("return drops===0 && rows().length===36")
+        drift=js("return [box(player.parentElement).x-beforeFull[0],box(player.parentElement).y-beforeFull[1]]")
+        print("Fullscreen exit drift",drift)
+        assert max(map(abs,drift))<=2
+        rpc('WebDriver:PerformActions',actions=[dict(type='key',id='kbd',actions=[
+            dict(type='keyDown',value='\ue010'),dict(type='keyUp',value='\ue010')])])
+        time.sleep(.45)
+        assert js("return scrollY>4200")
+        js("gridWatcher.disconnect()")
     js("rebase(2380);scrollTo(0,2690)")
     time.sleep(.35)
     assert max(drifts)<=2 and not blocked, (drifts,blocked)

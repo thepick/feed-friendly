@@ -153,13 +153,19 @@ function xColumns(options,toast,recording=()=>false){
         schedule();
         expiry=setTimeout(restore,60);
     }
-    function matchesVisit(){
-        return scope && scope.mode===visit.mode && scope.account===visit.account && scope.count===visit.count && width===visit.width;
+    function readyToRestore(){
+        if(scope.mode!==visit.mode || scope.account!==visit.account || performance.now()>=visit.until){
+            forget();return false;
+        }
+        if(scope.count===visit.count && width===visit.width)return true;
+        // Zen can briefly resize the timeline while leaving fullscreen.
+        // Keep the inline snapshot, but never apply it at the wrong width.
+        if(!visit.media)forget();
+        return false;
     }
     function restore(){
         if(!visit || performance.now()>=visit.until || !home() || failed || suspended)return forget();
-        if(scope && !matchesVisit())return forget();
-        if(scope && !held && !expanded()){
+        if(scope && readyToRestore() && !held && !expanded()){
             const item=groups.flat().find(i=>i.key===visit.key && i.row.dataset.key===visit.key && i.article.isConnected);
             if(item){
                 const delta=item.article.getBoundingClientRect().top-visit.top;
@@ -174,7 +180,7 @@ function xColumns(options,toast,recording=()=>false){
                 window.scrollTo({top:visit.y,behavior:'instant'});
             }
         }
-        expiry=setTimeout(restore,90);
+        if(visit)expiry=setTimeout(restore,90);
     }
     const inputs=['wheel','touchstart','pointerdown','keydown'];
     for(const type of inputs)window.addEventListener(type,cancelReturn,{capture:true,passive:true});
@@ -345,11 +351,8 @@ function xColumns(options,toast,recording=()=>false){
             widthChangedAt=performance.now();slots.clear();previous.clear();anchors.clear();correction=0;
         }
         scope=ctx;scope.count=count;scope.trackWidth=available;width=nextWidth;
-        if(visit?.until){
-            if(!matchesVisit())forget();
-            else if(!slots.size){
-                for(const [key,slot] of visit.slots)slots.set(key,slot);
-            }
+        if(visit?.until && readyToRestore() && !slots.size){
+            for(const [key,slot] of visit.slots)slots.set(key,slot);
         }
         const next=new Set(),targets=new Set([list]),lines=[];
         const mounted=new Map(groups.flat().map(item=>[item.key,item]));
