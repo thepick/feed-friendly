@@ -88,7 +88,7 @@ def fixtures():
                 if name=='content.js':
                     route="""const fixture=new URL((ORIGINS)[window.location.pathname.slice(1)]);
                     const location={hostname:fixture.hostname,origin:fixture.origin,reload:()=>window.location.reload(),
-                        get pathname(){return window.location.pathname.includes('/comments/')?window.location.pathname:fixture.pathname},
+                        get pathname(){return (window.location.pathname.includes('/comments/') || window.location.pathname.includes('/status/'))?window.location.pathname:fixture.pathname},
                         get href(){return fixture.origin+this.pathname}};"""
                     data=data.decode().replace("'use strict';","'use strict';"+route.replace('ORIGINS',json.dumps(origins)),1)
                 out.writestr(name,data)

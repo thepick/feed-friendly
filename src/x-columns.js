@@ -84,6 +84,80 @@ function xColumns(options,toast,recording=()=>false){
     }
     let verifyTimer=null,invalidSince=0,widthChangedAt=0,stableSince=0,invalidPasses=0;
     const timeline=xTimelineWidth();
+    const home=()=>/^\/home\/?$/.test(location.pathname);
+    // X expands a player beyond its card in fullscreen. The resulting
+    // measurements cannot describe the inline timeline.
+    let settling=null;
+    function expanded(){return scope && home() && document.fullscreenElement;}
+    function mediaChange(){
+        clearTimeout(verifyTimer);verifyTimer=null;invalidSince=invalidPasses=0;
+        clearTimeout(settling);
+        settling=setTimeout(()=>{settling=null;schedule();},500);
+        schedule();
+    }
+
+    // Remember one same-tab journey, never the post DOM or its contents.
+    let visit=null,expiry=null;
+    function forget(){
+        clearTimeout(expiry);visit=null;
+    }
+    function cancelReturn(){
+        if(visit?.until)forget();
+    }
+    function clicked(e){
+        if(!scope || !home() || !e.isTrusted || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)return;
+        forget();
+        const row=e.target.closest('li[data-ffx-cell]');
+        if(!cells.has(row) || e.target.closest('button,[role=button],video,input,textarea,[role=slider],[contenteditable=true]'))return;
+        const post=e.target.closest('[role=article][data-href]');
+        const link=e.target.closest('a[href]');
+        if(!post || (link && (link.target==='_blank' || link.pathname!==post.dataset.href)))return;
+        visit={path:post.dataset.href,key:row.dataset.key,top:row.firstElementChild.getBoundingClientRect().top,
+            y:scrollY,account:scope.account,mode:scope.mode,count:scope.count,width,slots:new Map(slots)};
+        expiry=setTimeout(forget,1800);
+    }
+    function checkRoute(){
+        if(!visit || home())return;
+        if(visit.until || location.pathname!==visit.path)return forget();
+        if(!visit.open){
+            visit.open=true;
+            clearTimeout(expiry);expiry=setTimeout(forget,600000);
+        }
+    }
+    function back(){
+        if(!visit?.open || !home())return checkRoute();
+        if(visit.until)return forget();
+        clearTimeout(expiry);
+        visit.until=performance.now()+4000;
+        schedule();
+        expiry=setTimeout(restore,60);
+    }
+    function matchesVisit(){
+        return scope && scope.mode===visit.mode && scope.account===visit.account && scope.count===visit.count && width===visit.width;
+    }
+    function restore(){
+        if(!visit || performance.now()>=visit.until || !home() || failed || suspended)return forget();
+        if(scope && !matchesVisit())return forget();
+        if(scope && !held && !expanded()){
+            const item=groups.flat().find(i=>i.key===visit.key && i.row.dataset.key===visit.key && i.article.isConnected);
+            if(item){
+                const delta=item.article.getBoundingClientRect().top-visit.top;
+                if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
+                visit.found=true;
+            }else if(!visit.found && !visit.tried && Math.abs(scrollY-visit.y)>2){
+                // Request the old virtual window once if X restored a different section.
+                visit.tried=true;
+                window.scrollTo({top:visit.y,behavior:'instant'});
+            }
+        }
+        expiry=setTimeout(restore,90);
+    }
+    const inputs=['wheel','touchstart','pointerdown','keydown'];
+    for(const type of inputs)window.addEventListener(type,cancelReturn,{capture:true,passive:true});
+    window.addEventListener('click',clicked,true);
+    window.addEventListener('popstate',back);
+    const mediaEvents=['fullscreenchange','enterpictureinpicture','leavepictureinpicture'];
+    for(const type of mediaEvents)document.addEventListener(type,mediaChange,true);
     const resize=new ResizeObserver(entries=>{
         // Native measurements, media loads and column widths can all change
         // after rAF. Correct member positions in the same rendering cycle.
@@ -192,7 +266,7 @@ function xColumns(options,toast,recording=()=>false){
     }
     function verify(){
         verifyTimer=null;
-        if(closed||failed||suspended||!scope)return;
+        if(closed||failed||suspended||!scope||expanded()||settling!==null)return;
         const ctx=reader.context();
         if(!ctx && (xSearchActive(scope) || reader.hold(scope))){invalidSince=invalidPasses=0;return;}
         if(!ctx || ctx.list!==scope.list || ctx.mode!==scope.mode)return schedule();
@@ -228,6 +302,8 @@ function xColumns(options,toast,recording=()=>false){
     function render(){
         frame=null;
         if(closed||suspended||failed)return;
+        checkRoute();
+        if(expanded())return;
         const ctx=innerWidth>=800 && reader.context();
         if(!ctx && innerWidth>=800 && xSearchActive(scope))return;
         held=!ctx && innerWidth>=800 && reader.hold(scope);
@@ -245,6 +321,12 @@ function xColumns(options,toast,recording=()=>false){
             widthChangedAt=performance.now();slots.clear();previous.clear();anchors.clear();correction=0;
         }
         scope=ctx;scope.count=count;scope.trackWidth=available;width=nextWidth;
+        if(visit?.until){
+            if(!matchesVisit())forget();
+            else if(!slots.size){
+                for(const [key,slot] of visit.slots)slots.set(key,slot);
+            }
+        }
         const next=new Set(),targets=new Set([list]),lines=[];
         const mounted=new Map(groups.flat().map(item=>[item.key,item]));
         let run=[],vacated;
@@ -352,8 +434,10 @@ function xColumns(options,toast,recording=()=>false){
         // Measure new nodes at the final width before assigning native heights.
         const root='ul['+grid+'] > li['+cell;
         const sizing='ul['+grid+'] > li:has(> [role="article"][data-ff-x="collapsed"][inert="ff-x"]){box-sizing:border-box!important;height:1px!important;min-height:0!important;max-height:1px!important;padding-block:0!important;border-block-width:0!important}'+
-            root+']{transition:none!important;box-sizing:border-box!important;overflow:visible!important;width:'+width+'px!important;min-height:0!important;height:var(--ffx-height,auto)!important}'+
-            root+'] > :is([role=article][data-href],div:only-child){transition:none!important;position:relative!important;top:var(--ffx-top,0px)!important;box-sizing:border-box!important;width:100%!important;max-width:none!important}'+
+            // A virtual row can be painted over an unrelated card. Only
+            // its positioned contents should receive clicks in that area.
+            root+']{pointer-events:none!important;transition:none!important;box-sizing:border-box!important;overflow:visible!important;width:'+width+'px!important;min-height:0!important;height:var(--ffx-height,auto)!important}'+
+            root+'] > :is([role=article][data-href],div:only-child){pointer-events:auto!important;transition:none!important;position:relative!important;top:var(--ffx-top,0px)!important;box-sizing:border-box!important;width:100%!important;max-width:none!important}'+
             Array.from({length:count},(_,i)=>root+'="'+i+'"]{margin-left:'+i*(width+gap)+'px!important}').join('')+
             ':where(ul[data-ffx-grid] > li[data-ffx-cell] [role="article"]) :where(video,img,canvas){max-width:100%}'+
             // Center X's capped single player and its controls as a unit.
@@ -369,7 +453,7 @@ function xColumns(options,toast,recording=()=>false){
         if(verifyTimer===null)verifyTimer=setTimeout(verify,110);
     }
     function align(resized=null){
-        if(!scope || !groups.length)return;
+        if(!scope || !groups.length || expanded())return;
         // While confirmation is open X can remove its target and translate
         // the rest of the window. Keep surviving posts at their last painted
         // positions without measuring detached nodes or changing the anchors.
@@ -667,7 +751,7 @@ function xColumns(options,toast,recording=()=>false){
         // mutation. Sample that frame too, only during local diagnostics.
         if(scope && sampleFrame===null && recording())sampleFrame=requestAnimationFrame(sample);
     }
-    function hide(){suspended=true;clearTimeout(retryTimer);retryTimer=null;clear();}
+    function hide(){forget();suspended=true;clearTimeout(retryTimer);retryTimer=null;clear();}
     function show(){suspended=false;resumeRetry();schedule();}
     document.addEventListener('visibilitychange',resumeRetry);
     window.addEventListener('pagehide',hide);
@@ -681,6 +765,11 @@ function xColumns(options,toast,recording=()=>false){
         diagnostics:()=>({gridColumns:scope?.count||1,columnsPaused:failed,columnIssue:reason,
             gridMotion:{...motion},searchDocked:!!document.querySelector('[data-ffx-dock="rail"]')}),
         close(){
+        forget();clearTimeout(settling);
+        for(const type of mediaEvents)document.removeEventListener(type,mediaChange,true);
+        for(const type of inputs)window.removeEventListener(type,cancelReturn,true);
+        window.removeEventListener('click',clicked,true);
+        window.removeEventListener('popstate',back);
         clearTimeout(retryTimer);closed=true;changes.disconnect();
         if(frame!==null)cancelAnimationFrame(frame);
         document.removeEventListener('visibilitychange',resumeRetry);
