@@ -2,7 +2,7 @@
 
 Filter posts on Reddit, Bluesky, Inoreader and X with local keyword, account and regular expression rules. Each site has its own layout controls.
 
-## Current source build 2027.1.2.2152
+## Current source build 2027.1.2.2154
 
 If the columns appear only when you open the popup, check the site's access first. In Zen, right-click Feed Friendly, select **Manage Extension → Permissions and data**, and enable only the sites where you want automatic filtering. Reload those feeds. A page with no site access cannot start the content script or retry a settings read.
 
@@ -27,9 +27,11 @@ The layout sorts incoming posts together with a limited number of posts below th
 
 On X Home, posts fill the shortest column as you scroll. Filtered posts give up their space, and the badge counts each hidden post once during a feed session, even when X removes it and brings it back. Single videos are centered within the post. On wide screens, Search sits beside the timeline tabs and the other sidebar panels stay hidden.
 
+When you open a post and go Back, Feed Friendly tries to return to the same card. It also saves the card position before fullscreen playback and waits for the original column width after a slow pop-out. Scrolling or pressing a key cancels the adjustment. X controls playback and sound.
+
 Fast scrolling can still briefly show a blank area or move posts while X loads the next group. Wheel and keyboard scrolling remain unrestricted.
 
-The build instructions below reproduce this version. The [signed download](https://github.com/thepick/feed-friendly/releases/latest) is an earlier version.
+Use the [signed download](https://github.com/thepick/feed-friendly/releases/latest) for regular browsing. The build instructions below reproduce the unsigned package.
 
 ## Optional Dropbox sync
 
@@ -82,7 +84,7 @@ Exceptions travel with a settings export. Keep an export from before the update 
 
 ## Install or update the signed local-only release in Zen or Firefox
 
-Version **2026.12.29.1957** requires a Firefox 140 or newer compatible browser.
+Version **2027.1.2.2154** requires a Firefox 140 or newer compatible browser.
 
 1. If upgrading, keep the existing extension installed. In Feed Friendly, go to **Open settings → Advanced → Backups → Export draft**. Keep the file private.
 2. Download the signed XPI from Releases. Open the browser's Add-ons Manager, select the gear menu and choose **Install Add-on From File**. Select the XPI and review the permissions.
@@ -119,7 +121,7 @@ The manifest limits injection to www.reddit.com, old.reddit.com, bsky.app, inore
 Build with Python 3 and Node.js. There is no package installation. Run these commands in the extracted source directory.
 
 ```powershell
-python build.py 2027.1.1.1952
+python build.py 2027.1.2.2154
 node --test test/*.test.cjs
 python test/ui.py
 python test/ui.py --dark
