@@ -5,6 +5,7 @@ function blueskyColumns(settings) {
     style.textContent = blueskyCSS;
     root.append(style);
     let closed = false;
+    const viewport=feedViewport();
     let postsContainer = null;
     let rows = new Set();
     let columns = new WeakMap();
@@ -61,6 +62,7 @@ function blueskyColumns(settings) {
         columns.delete(row);
     }
     function releaseFeed() {
+        viewport.stop();
         dates.clear();placement=[];
         if (grid) {
             resizeObserver.unobserve(grid.left);
@@ -161,7 +163,11 @@ function blueskyColumns(settings) {
                 break;
             }
         }
-        if (feed !== postsContainer) { releaseFeed(); postsContainer = feed; if (feed) resizeObserver.observe(feed); }
+        if (feed !== postsContainer) {
+            releaseFeed();
+            postsContainer = feed;
+            if (feed) { viewport.start(); resizeObserver.observe(feed); }
+        }
         if (!feed) return;
         if (count !== numOfColumns) { numOfColumns = count; columns = new WeakMap(); }
         toggle(feed, 'ffb-list', true);
@@ -198,6 +204,7 @@ function blueskyColumns(settings) {
             if(chronological && posts.length===1 && !linked){
                 const date=readDate(posts[0]);
                 if(date){
+                    viewport.dated();
                     const cached=dates.get(date.id);
                     stamp=cached?.time===date.time?cached:date;
                     dates.set(date.id,stamp);
@@ -225,7 +232,7 @@ function blueskyColumns(settings) {
             reposition = true;
         }
         if (!reposition) return;
-        const edge=chronological && (resized || reorder)?(scrollY>0?innerHeight-postsContainer.getBoundingClientRect().top:-Infinity):Infinity;
+        const edge=chronological && (resized || reorder)?viewport.edge(postsContainer):Infinity;
         if(reorder){
             const native=[...rows];
             // Freeze both ends of a continuation so that a reply can never

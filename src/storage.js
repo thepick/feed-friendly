@@ -23,8 +23,11 @@ function unpackRecord(record){
     }
     return {revision:record.revision,state};
 }
+class SettingsReadError extends Error {}
 async function readSettings(){
-    const {preferences}=await browser.storage.local.get('preferences');
+    let preferences;
+    try{({preferences}=await browser.storage.local.get('preferences'));}
+    catch(error){throw new SettingsReadError(error?.message || "Storage read failed.",{cause:error});}
     if(preferences===undefined)return {revision:0,state:initialSettings()};
     if(!Number.isSafeInteger(preferences.revision) || preferences.revision<1)throw Error('Invalid saved revision. Export your settings before resetting.');
     return {revision:preferences.revision,state:validatedSettings(unpackRecord(preferences).state)};

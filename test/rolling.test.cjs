@@ -77,3 +77,54 @@ test('focused cards and playing media protect the preceding projection',()=>{
     assert.deepEqual(result.map(x=>x.time),[4,3,2,9,1]);
     assert.deepEqual(arrivalOrder(items,key),result);
 });
+
+test('first dated paint, first scroll, restored offsets and feed teardown',()=>{
+    let now=0;
+    const listeners=new Set();
+    const context={innerHeight:900,scrollY:0,performance:{now:()=>now},window:{
+        addEventListener(name,fn,options){
+            assert.equal(name,'scroll');assert.equal(options.passive,true);listeners.add(fn);
+        },
+        removeEventListener(name,fn){listeners.delete(fn);}
+    }};
+    const feed={getBoundingClientRect:()=>({top:100})};
+    const viewport=require('node:vm').runInNewContext(
+        fs.readFileSync(__dirname+'/../src/chronology.js','utf8')+';feedViewport()',context);
+    viewport.start();
+    now=5000;viewport.dated();
+    now=5999;viewport.dated();
+    assert.equal(viewport.edge(feed),-Infinity);
+    now=6000;assert.equal(viewport.edge(feed),800);
+    assert.equal(listeners.size,0);
+    viewport.start();viewport.dated();
+    assert.equal(viewport.edge(feed),-Infinity);
+    context.scrollY=10;
+    for(const fn of listeners)fn();
+    context.scrollY=0;
+    assert.equal(viewport.edge(feed),800);
+    assert.equal(listeners.size,0);
+    context.scrollY=100;viewport.start();context.scrollY=0;
+    assert.equal(viewport.edge(feed),800);
+    viewport.start();assert.equal(listeners.size,1);
+    viewport.stop();assert.equal(listeners.size,0);
+});
+test('extended Reddit lookback reaches older runs without splitting the 256 card budget',()=>{
+    function merge(sizes){
+        const cards=[],stamp=x=>x;
+        for(const size of sizes){
+            const start=cards.length;
+            for(let i=0;i<size;i++)cards.push({time:500-cards.length});
+            arrivalOrder(cards,stamp,128,cards,start);
+        }
+        const start=cards.length;
+        cards.push({time:501});
+        const from=rollTail(cards,start,cards.length,128,stamp,()=>true,()=>{},256);
+        const result=arrivalOrder(cards,stamp,128,cards,from);
+        assert.equal(result[from].time,501);
+        assert.equal(cards.at(-1).batch.size,cards.length-from);
+        assert.deepEqual(result,arrivalOrder(cards,stamp,128));
+        return from;
+    }
+    assert.equal(merge([50,77,128]),0);
+    assert.equal(merge([51,77,128]),51);
+});

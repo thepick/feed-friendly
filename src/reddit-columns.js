@@ -8,7 +8,10 @@ function redditChronology(route){
     return !new URLSearchParams(route.search).has('sort');
 }
 
-function redditGridMemory(){
+// Two adjacent runs can merge within the existing repack budget.
+const redditRunLimit=128;
+/** @param {ReturnType<typeof feedViewport>} viewport */
+function redditGridMemory(viewport){
     /** @type {WeakMap<HTMLElement,{id:string,parent:HTMLElement,width:number,route:string,y:number,height:number}>} */
     const detached=new WeakMap();
     /** @param {HTMLElement[]} cards @param {Map<HTMLElement,RedditGridSlot>} posts */
@@ -43,7 +46,6 @@ function redditGridMemory(){
     /** @type {WeakMap<Element,number[]>} */
     const spaces=new WeakMap();
     // Remember a post's first placement group across Reddit's placeholder swaps.
-    // Later arrivals start a new group, even when their timestamp is newer.
     /** @type {WeakMap<Element,{id:string,parent:HTMLElement,batch?:{size?:number},time:number}>} */
     const dates=new WeakMap();
     /** @param {RedditGridSlot[]} slots @param {RedditGridSlot[]} prior @param {number} prefix */
@@ -64,6 +66,7 @@ function redditGridMemory(){
                 const time=Date.parse(post?.getAttribute('created-timestamp')||'');
                 if(post?.id===id && Number.isFinite(time) &&
                     !post.matches('[stickied],[pinned],[promoted],[is-promoted],[is-pinned],[is-stickied]')){
+                    viewport.dated();
                     key={id,parent,time};
                     dates.set(node,key);
                 }
@@ -71,15 +74,13 @@ function redditGridMemory(){
             return key;
         }
         if(prefix && prefix<slots.length){
-            // At the top of a fresh feed the reader has not scrolled yet, so the
-            // first native paint can be reordered into chronological order.
-            const edge=scrollY>0?innerHeight-(slots[0].parent.closest('shreddit-feed')?.getBoundingClientRect().top??0):-Infinity;
-            prefix=rollTail(slots,prefix,slots.length,30,stamp,
+            const edge=viewport.edge(slots[0].parent.closest('shreddit-feed'));
+            prefix=rollTail(slots,prefix,slots.length,redditRunLimit,stamp,
                 slot=>slot.node.localName==='article' && (slot.top??0)>edge &&
                     canRepack(slot.node),
-                slot=>{slot.column=null;});
+                slot=>{slot.column=null;},repackLimit);
         }
-        return arrivalOrder(slots,stamp,30,prior,prefix);
+        return arrivalOrder(slots,stamp,redditRunLimit,prior,prefix);
     }
     /** @param {Element} source @param {Element} target */
     function transfer(source,target){
@@ -165,7 +166,8 @@ function redditColumns(settings,onPosition,beforeMeasure) {
     /** @type {number | null} */
     let frame = null;
     let closed = false;
-    let memory=redditGridMemory();
+    const viewport=feedViewport();
+    let memory=redditGridMemory(viewport);
     root.style.setProperty('--ffr-max-column-width', settings.maxColumnWidth+'px');
     root.style.setProperty('--ffr-max-cont-width', settings.maxContWidth+'px');
     root.classList.toggle('ffr-auto-hide-r-sidebar',settings.autoHideRSidebar);
@@ -179,6 +181,16 @@ function redditColumns(settings,onPosition,beforeMeasure) {
     let resized=false,dirty=true, measuredWidth=0, observedWidth=-1, navWidth='';
     /** @type {number | null} */
     let appendedFrom=null;
+    let repackOnReturn=false;
+    // Growth while reading can freeze uneven columns. On a return to zero,
+    // revisit only the suffix now below the viewport, once per return.
+    function onScrollEnd(){
+        if(repackOnReturn && scrollY===0 && feed && !closed){
+            repackOnReturn=false;
+            resized=true;
+            queueFrame();
+        }
+    }
     const cardSelector='article,in-feed-wiki-page-carousel,in-feed-community-recommendations,.virtualized-placeholder';
     /** @param {HTMLElement} node @param {string} key @param {string} value */
     function setStyle(node,key,value){
@@ -278,7 +290,9 @@ function redditColumns(settings,onPosition,beforeMeasure) {
     }
     function reset() {
         for(const node of posts.keys()) release(node);
-        memory=redditGridMemory();
+        viewport.stop();
+        repackOnReturn=false;
+        memory=redditGridMemory(viewport);
         for(const node of batches) unbatch(node);
         navigation.disconnect();
         dormant.disconnect();
@@ -340,6 +354,7 @@ function redditColumns(settings,onPosition,beforeMeasure) {
                 return;
             }
             feed=candidate;
+            viewport.start();
             root.classList.add('ffr-feed-page');
             wrapper=container;
             if (wrapper) {
@@ -455,7 +470,7 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         // a contiguous suffix, never individual holes before that last anchor.
         let loose=placement.length;
         const edge=resized && placement!==ordered && feed && redditChronology(location)
-            ? (scrollY>0?innerHeight-feed.getBoundingClientRect().top:-Infinity) : Infinity;
+            ? viewport.edge(feed) : Infinity;
         resized=false;
         if(edge!==Infinity){
             if(loader && placement.at(-1)?.node===loader)loose--;
@@ -465,7 +480,9 @@ function redditColumns(settings,onPosition,beforeMeasure) {
                 loose--;
             }
         }
-        let index=-1;
+        // Avoid changing nearby cards on short excursions within the first screen.
+        const watchGrowth=edge!==Infinity && scrollY>=innerHeight;
+        let index=-1,lastTop=0,lastColumn=-1;
         for (const slot of placement) {
             index++;
             const node=slot.node;
@@ -491,6 +508,8 @@ function redditColumns(settings,onPosition,beforeMeasure) {
                 slot.column=heights.indexOf(Math.min(...heights));
             const col=slot.column;
             slot.top=heights[col];
+            if(watchGrowth && (slot.top<lastTop || (slot.top===lastTop && col<lastColumn)))repackOnReturn=true;
+            lastTop=slot.top;lastColumn=col;
             setStyle(node,'--ffr-x',100*col/count+'%');
             setStyle(node,'--ffr-y',heights[col]+'px');
             heights[col]+=slot.height;
@@ -558,9 +577,11 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         if(wrapper && columns<settings.maxNumOfColumns && sidebar()!==navWidth)remeasure();
     });
     window.addEventListener('resize',remeasure);
+    window.addEventListener('scrollend',onScrollEnd);
     schedule();
     return {schedule,close(){
         closed=true;observer.disconnect();resize.disconnect();distance?.disconnect();window.removeEventListener('resize',remeasure);
+        window.removeEventListener('scrollend',onScrollEnd);
         if(frame!==null)cancelAnimationFrame(frame);
         reset();
         for(const name of ['columns','post-width','max-cont-width','max-column-width']) root.style.removeProperty('--ffr-'+name);

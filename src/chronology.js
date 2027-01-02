@@ -43,6 +43,33 @@ function arrivalOrder(items,stamp,limit=30,prior=[],prefix=0){
 // Bound the work on long feeds independently of the smaller date window.
 const repackLimit=256;
 
+// A return to the top is still a reading position. Stop watching as soon
+// as the reader leaves the top, even if no layout ran during the scroll.
+function feedViewport(){
+    let reading=false,until=0;
+    function stop(){window.removeEventListener('scroll',onScroll);}
+    function onScroll(){
+        if(scrollY>0){reading=true;stop();}
+    }
+    function start(){
+        until=0;
+        reading=scrollY>0;
+        if(!reading)window.addEventListener('scroll',onScroll,{passive:true});
+    }
+    // Allow a short burst of initial paints, never an unlimited reshuffle at zero.
+    function dated(){
+        if(!until)until=performance.now()+1000;
+    }
+    /** @param {Element|null} feed */
+    function edge(feed){
+        if(!reading && (scrollY>0 || (until && performance.now()>=until))){
+            reading=true;stop();
+        }
+        return reading?innerHeight-(feed?.getBoundingClientRect().top??0):-Infinity;
+    }
+    return {start,stop,dated,edge};
+}
+
 // Extend only complete runs at the native tail. Stamps survive remounts, so a
 // frozen visual prefix must sort before the moving window on every later pass.
 /**
@@ -57,8 +84,9 @@ const repackLimit=256;
  * @param {(item:T)=>FeedStamp|undefined} stamp
  * @param {(item:T)=>boolean} movable
  * @param {(item:T)=>void} release
+ * @param {number} [lookback]
  */
-function rollTail(items,start,end,limit,stamp,movable,release){
+function rollTail(items,start,end,limit,stamp,movable,release,lookback=limit){
     if(!start || end<=start)return start;
     const added=[];
     for(let i=start;i<end && added.length<limit;i++){
@@ -91,7 +119,9 @@ function rollTail(items,start,end,limit,stamp,movable,release){
         for(const entry of group)if(entry.key.time>newest)newest=entry.key.time;
         groups.unshift({group,cut});
         from-=batch.size;
-        if(cut || start-from>=limit)break;
+        // A burst can straddle several small prior batches. Reddit may
+        // use the remaining budget, but never split an existing group.
+        if(cut || start-from>=lookback)break;
     }
     if(from===start)return start;
     const batch={size:start-from+added.length};

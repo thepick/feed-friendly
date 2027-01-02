@@ -97,16 +97,16 @@ with session():
         location.href='https://www.reddit.com/r/news/?sort=top';grid.schedule();await settle();
         check('query sort',all,3,false);location.search='';
         location.pathname='/news/';
-        const more=Array.from({length:34},(_,i)=>make(34-i));
+        const more=Array.from({length:132},(_,i)=>make(132-i));
         feed.replaceChildren(...more,loader);grid.schedule();await settle();
-        check('bounded groups',[...more.slice(0,30).reverse(),...more.slice(30).reverse()]);
-        const group=more.slice(0,30);
+        check('bounded groups',[...more.slice(0,128).reverse(),...more.slice(128).reverse()]);
+        const group=more.slice(0,128);
         const replacement=group[9];
         replacement.firstChild.id='t3_other';replacement.firstChild.setAttribute('stickied','');
         await settle();
         const expected=group.filter(n=>n!==replacement).reverse();
         expected.splice(9,0,replacement);
-        check('recycled ID',[...expected,...more.slice(30).reverse()],3,false);
+        check('recycled ID',[...expected,...more.slice(128).reverse()],3,false);
         // Replace the feed, then restore an offscreen post as a new DOM node
         // while appending another page in the same frame.
         const fresh=feed.cloneNode(false);
@@ -131,6 +131,27 @@ with session():
         if(positions(page)!==stable)bad.push('route roundtrip');
         grid.close();await settle();
         if(fresh.querySelector('.ffr-card')||fresh.classList.contains('ffr-list'))bad.push('cleanup');
+        // The first paint is provisional. After scrolling back, the same
+        // append must preserve every visible card, including its column.
+        scrollTo(0,0);await settle();
+        const stream=document.createElement('shreddit-feed');
+        const wave=[360,2880,2,600,400,500].map(age=>make(age));
+        stream.append(...wave);fresh.replaceWith(stream);
+        const again=redditColumns({maxNumOfColumns:3,minColumnWidth:450,maxContWidth:732,maxColumnWidth:732});
+        await settle();
+        const extras=[1,7,5,100,70,900,200,300,800,520,620,720].map(age=>make(age));
+        stream.append(...extras);await settle();
+        const cards=[...wave,...extras];
+        const time=n=>Date.parse(n.firstChild.getAttribute('created-timestamp'));
+        const visual=cards.slice().sort((a,b)=>rect(a).top-rect(b).top||rect(a).x-rect(b).x);
+        if(visual.some((n,i)=>i && time(n)>time(visual[i-1])))bad.push('initial waves');
+        scrollTo(0,220);await settle();
+        if(!scrollY)bad.push('return test did not scroll');
+        scrollTo(0,0);await settle();
+        const visible=cards.filter(n=>rect(n).top<innerHeight),prior=positions(visible);
+        stream.append(make(0));await settle();
+        if(scrollY || prior!==positions(visible))bad.push('late arrival after return');
+        again.close();
         return bad;
     })()""",Path('src/reddit-columns.css').read_text('utf8'))
     assert not result,result

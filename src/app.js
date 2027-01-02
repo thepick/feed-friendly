@@ -166,7 +166,6 @@ function startFeedFriendly(version) {
         }
     }
     function apply(snapshot){
-        debug.event('configuration-applied');
         stopCheck();
         const state=snapshot.state;
         const options=layoutOptions(state[site+'Layout'],host);
@@ -206,6 +205,7 @@ function startFeedFriendly(version) {
             previousRules=revision;
         }
         badge();
+        debug.event('configuration-applied');
     }
     let badgeTimer;
     function badge(){
@@ -216,11 +216,34 @@ function startFeedFriendly(version) {
             browser.runtime.sendMessage({op:'badge',count:badgeCount(),paused:paused||!!feed?.halted?.()}).catch(()=>{});
         },160);
     }
+    let startupRetry;
     async function sync(){
-        try {
-            const latest=await readSettings();
-            if(!saved || latest.revision>saved.revision)apply(latest);
-        }catch(e){debug.event('settings-read-failed');toast('Settings unavailable. '+e.message);}
+        let latest;
+        const starting=!saved;
+        try{latest=await readSettings();}
+        catch(e){
+            if(starting && saved)return;
+            const failed=e instanceof SettingsReadError;
+            debug.event(failed?'settings-read-failed':'settings-invalid');
+            if(failed && starting && startupRetry!==null){
+                // Initial sync, pageshow and focus can fail together. Share one retry.
+                if(startupRetry===undefined)startupRetry=setTimeout(()=>{
+                    startupRetry=null;
+                    if(!saved)sync();
+                },300);
+                return;
+            }
+            toast('Settings unavailable. '+e.message);
+            return;
+        }
+        const prior=saved;
+        if(prior && latest.revision<=prior.revision)return;
+        try{apply(latest);}
+        catch(e){
+            saved=prior;
+            debug.event('settings-apply-failed');
+            toast('Could not apply settings. '+e.message);
+        }
     }
     async function commit(base,next,undoing=false){
         if(writing)return;
