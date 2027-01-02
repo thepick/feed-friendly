@@ -151,6 +151,34 @@ with session():
         const visible=cards.filter(n=>rect(n).top<innerHeight),prior=positions(visible);
         stream.append(make(0));await settle();
         if(scrollY || prior!==positions(visible))bad.push('late arrival after return');
+        // Later pages can arrive entirely above the reader's current position.
+        // Returning to the top should reconcile their dates below the first screen.
+        const burst=offset=>Array.from({length:32},(_,i)=>make(offset+i));
+        stream.replaceChildren(...burst(160),...burst(192));await settle();
+        scrollTo(0,document.body.scrollHeight);await settle();
+        if(scrollY<innerHeight)bad.push('deep return did not scroll');
+        for(const age of [96,64,32]){
+            stream.append(...burst(age));await settle();
+            scrollTo(0,document.body.scrollHeight);await settle();
+        }
+        const native=[...stream.children],headers=()=>[...stream.children].sort((a,b)=>rect(a).top-rect(b).top||rect(a).x-rect(b).x);
+        const top=headers().filter(n=>rect(n).top+scrollY<innerHeight);
+        const button=top[0].querySelector('button');
+        button.focus({preventScroll:true});
+        const fixed=positions(top);
+        scrollTo(0,0);await settle();
+        function verifyTail(label){
+            const tail=headers().filter(n=>!top.includes(n));
+            if(tail.some((n,i)=>i && time(n)>time(tail[i-1])))bad.push(label+' tail dates');
+            if(positions(top)!==fixed || document.activeElement!==button || scrollY)bad.push(label+' anchors');
+            if(!native.every((n,i)=>stream.children[i]===n))bad.push(label+' DOM order');
+        }
+        verifyTail('deep return');
+        const restored=positions(native);
+        again.schedule();await settle();
+        if(positions(native)!==restored)bad.push('deep return persisted');
+        stream.append(...burst(0));await settle();
+        verifyTail('late page');
         again.close();
         return bad;
     })()""",Path('src/reddit-columns.css').read_text('utf8'))

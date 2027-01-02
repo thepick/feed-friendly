@@ -2,7 +2,7 @@
 
 Filter posts on Reddit, Bluesky, Inoreader and X with local keyword, account and regular expression rules. Each site has its own layout controls.
 
-## Current source build 2027.1.2.2150
+## Current source build 2027.1.2.2151
 
 If the columns appear only when you open the popup, check the site's access first. In Zen, right-click Feed Friendly, select **Manage Extension → Permissions and data**, and enable only the sites where you want automatic filtering. Reload those feeds. A page with no site access cannot start the content script or retry a settings read.
 
@@ -20,7 +20,7 @@ On Reddit and Bluesky, incoming posts can sort into the first screen for up to o
 
 The layout sorts incoming posts together with a limited number of posts below the screen. As images load, it can change columns farther down to keep newer posts higher. Posts you are reading stay in their columns. You can still see a newer post below an older one when the site delivers it late, when a thread interrupts the feed or when dates are missing. Dates affect visual placement only. Keyboard navigation follows the site's underlying order. Single-column views keep their original order.
 
-- **Reddit** compares incoming groups of up to 128 dated posts with earlier posts in the same Reddit section on Home, [News](https://www.reddit.com/news/), Popular, r/all, communities and custom feeds. Explicit sort URLs such as New, Top and Best, searches, profiles and Old Reddit keep their original order.
+- **Reddit** compares incoming groups of up to 128 dated posts with earlier posts in the same Reddit section on Home, [News](https://www.reddit.com/news/), Popular, r/all, communities and custom feeds. When you scroll down at least one screen and return to the top, the layout checks the last 256 slots for complete groups it can sort below the screen. Explicit sort URLs such as New, Top and Best, searches, profiles and Old Reddit keep their original order.
 - **Bluesky** compares groups of up to 30 dated posts on Home, feeds and lists. Linked replies stay with their parent. Posts without a usable date keep their place.
 - **X** uses the timeline event ID on Following and Retweets. The layout can combine two groups of up to two cards per column to limit movement when X replaces posts as you scroll.
 - **Inoreader** keeps your chosen reading order in magazine view. Use its built-in newest or oldest first setting.

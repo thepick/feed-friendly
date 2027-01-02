@@ -46,7 +46,7 @@ function redditGridMemory(viewport){
     /** @type {WeakMap<Element,number[]>} */
     const spaces=new WeakMap();
     // Remember a post's first placement group across Reddit's placeholder swaps.
-    /** @type {WeakMap<Element,{id:string,parent:HTMLElement,batch?:{size?:number},time:number}>} */
+    /** @type {WeakMap<Element,{id:string,parent:HTMLElement,batch?:{size?:number},time:number,fixed?:number}>} */
     const dates=new WeakMap();
     /** @param {RedditGridSlot[]} slots @param {RedditGridSlot[]} prior @param {number} prefix */
     function feedOrder(slots,prior,prefix){
@@ -81,6 +81,46 @@ function redditGridMemory(viewport){
                 slot=>{slot.column=null;},repackLimit);
         }
         return arrivalOrder(slots,stamp,redditRunLimit,prior,prefix);
+    }
+    // A page loaded while reading can have no movable predecessor at all.
+    // At the top again, join only whole groups sharing one contiguous section.
+    /** @param {RedditGridSlot[]} native @param {RedditGridSlot[]} projection
+     * @param {number} loose @param {number} end */
+    function reconcile(native,projection,loose,end){
+        if(end-loose<2)return false;
+        const parent=projection[end-1].parent;
+        /** @type {Map<{size?:number},number>} */
+        const counts=new Map();
+        let start=end,incomplete=0,previous=-Infinity,inverted=false;
+        for(let i=end-1;i>=0 && end-i<=repackLimit;i--){
+            const slot=projection[i],key=dates.get(slot.node);
+            if(slot.parent!==parent || slot.node.localName!=='article' || !key?.batch?.size)break;
+            const n=(counts.get(key.batch)||0)+1;
+            counts.set(key.batch,n);
+            if(n===1)incomplete++;
+            if(n===key.batch.size)incomplete--;
+            if(i>=loose){
+                if(key.time<previous)inverted=true;
+                previous=key.time;
+            }
+            // Never split the first group, even at the scan limit or a placeholder.
+            if(!incomplete && inverted)start=i;
+        }
+        if(start===end)return false;
+        const members=new Set(projection.slice(start,end));
+        const windowSlots=native.slice(start,end);
+        if(!windowSlots.every(slot=>members.has(slot)))return false;
+        const batch={size:end-start};
+        for(let i=start;i<end;i++){
+            const key=dates.get(projection[i].node);
+            if(!key)continue;
+            key.batch=batch;
+            key.fixed=i<loose?i-start+1:undefined;
+        }
+        // Break time ties in native order, as on a later remount.
+        const sorted=arrivalOrder(windowSlots,slot=>dates.get(slot.node));
+        projection.splice(start,sorted.length,...sorted);
+        return true;
     }
     /** @param {Element} source @param {Element} target */
     function transfer(source,target){
@@ -146,7 +186,7 @@ function redditGridMemory(viewport){
         }
         return {top,column:col};
     }
-    return {sizes,changes,column,remember,reserve,saveHeight,priorHeight,bulkReturn,feedOrder};
+    return {sizes,changes,column,remember,reserve,saveHeight,priorHeight,bulkReturn,feedOrder,reconcile};
 }
 /** @param {RedditGridSettings} settings @param {(spaces:number,ms:number,reused:number)=>void} [onPosition] @param {(list:HTMLElement)=>void} [beforeMeasure] */
 function redditColumns(settings,onPosition,beforeMeasure) {
@@ -181,13 +221,19 @@ function redditColumns(settings,onPosition,beforeMeasure) {
     let resized=false,dirty=true, measuredWidth=0, observedWidth=-1, navWidth='';
     /** @type {number | null} */
     let appendedFrom=null;
-    let repackOnReturn=false;
+    let repackOnReturn=false,deep=false,returned=false,pendingMerge=false;
+    function onScroll(){
+        if(scrollY>=innerHeight)deep=true;
+        if(scrollY>0)returned=pendingMerge=false;
+    }
     // Growth while reading can freeze uneven columns. On a return to zero,
     // revisit only the suffix now below the viewport, once per return.
     function onScrollEnd(){
-        if(repackOnReturn && scrollY===0 && feed && !closed){
+        if((deep || repackOnReturn) && scrollY===0 && feed && !closed && placement!==ordered && redditChronology(location)){
+            returned=pendingMerge=true;
+            deep=false;
+            resized=resized || repackOnReturn;
             repackOnReturn=false;
-            resized=true;
             queueFrame();
         }
     }
@@ -291,7 +337,7 @@ function redditColumns(settings,onPosition,beforeMeasure) {
     function reset() {
         for(const node of posts.keys()) release(node);
         viewport.stop();
-        repackOnReturn=false;
+        deep=returned=pendingMerge=repackOnReturn=false;
         memory=redditGridMemory(viewport);
         for(const node of batches) unbatch(node);
         navigation.disconnect();
@@ -355,6 +401,7 @@ function redditColumns(settings,onPosition,beforeMeasure) {
             }
             feed=candidate;
             viewport.start();
+            deep=scrollY>=innerHeight;
             root.classList.add('ffr-feed-page');
             wrapper=container;
             if (wrapper) {
@@ -456,8 +503,15 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         const chronological=onFeed?redditChronology(location):projected;
         placement=!settings.nativeOrder && chronological && count>1
             ?memory.feedOrder(ordered,placement,append && projected?prefix:0):ordered;
+        // A prior trip through another route must not merge a new feed.
+        if(placement===ordered)deep=returned=pendingMerge=repackOnReturn=false;
         columns=count;
         position(count);
+        // A restored page has no usable tops until its first placement.
+        if(returned && scrollY===0 && placement!==ordered && measure.some(slot=>slot.node!==loader)){
+            pendingMerge=true;
+            queueFrame();
+        }
     }
     /** @param {number} count */
     function position(count){
@@ -469,16 +523,21 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         // A later slot can still be visible in a shorter column. Only repack
         // a contiguous suffix, never individual holes before that last anchor.
         let loose=placement.length;
-        const edge=resized && placement!==ordered && feed && redditChronology(location)
+        const reconcile=pendingMerge && scrollY===0;
+        pendingMerge=false;
+        const edge=(resized || reconcile) && placement!==ordered && feed && redditChronology(location)
             ? viewport.edge(feed) : Infinity;
+        const growth=resized;
         resized=false;
         if(edge!==Infinity){
             if(loader && placement.at(-1)?.node===loader)loose--;
+            const end=loose;
             while(loose>0 && loose>placement.length-repackLimit){
                 const old=placement[loose-1];
                 if(old.top===undefined || old.top<=edge || old.node.localName!=='article' || !canRepack(old.node))break;
                 loose--;
             }
+            if(reconcile && !memory.reconcile(ordered,placement,loose,end) && !growth)loose=placement.length;
         }
         // Avoid changing nearby cards on short excursions within the first screen.
         const watchGrowth=edge!==Infinity && scrollY>=innerHeight;
@@ -577,10 +636,12 @@ function redditColumns(settings,onPosition,beforeMeasure) {
         if(wrapper && columns<settings.maxNumOfColumns && sidebar()!==navWidth)remeasure();
     });
     window.addEventListener('resize',remeasure);
+    window.addEventListener('scroll',onScroll,{passive:true});
     window.addEventListener('scrollend',onScrollEnd);
     schedule();
     return {schedule,close(){
         closed=true;observer.disconnect();resize.disconnect();distance?.disconnect();window.removeEventListener('resize',remeasure);
+        window.removeEventListener('scroll',onScroll);
         window.removeEventListener('scrollend',onScrollEnd);
         if(frame!==null)cancelAnimationFrame(frame);
         reset();

@@ -128,3 +128,22 @@ test('extended Reddit lookback reaches older runs without splitting the 256 card
     assert.equal(merge([50,77,128]),0);
     assert.equal(merge([51,77,128]),51);
 });
+
+test('a partial group at the 256-card boundary leaves complete later pages eligible',()=>{
+    const memory=Function(['chronology','reddit-columns'].map(name=>
+        fs.readFileSync(__dirname+'/../src/'+name+'.js','utf8')).join('\n')+
+        '\nreturn redditGridMemory({dated(){}})')();
+    const parent={},native=[];
+    let visual=[];
+    for(let i=0;i<300;i++){
+        const id=String(i),post={id,getAttribute:()=>new Date(1000*i).toISOString(),matches:()=>false};
+        const node={localName:'article',classList:{contains:()=>false},querySelector:()=>post};
+        native.push({id,node,parent});
+        if(native.length%100===0)visual=memory.feedOrder(native,[],0);
+    }
+    const prefix=visual.slice(0,100);
+    assert.equal(memory.reconcile(native,visual,44,300),true);
+    assert.deepEqual(visual.slice(0,100),prefix);
+    assert.deepEqual(visual.slice(100),native.slice(100).reverse());
+    assert.deepEqual(memory.feedOrder(native,[],0),visual);
+});
