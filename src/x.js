@@ -25,9 +25,17 @@ function xReader(owned) {
         return true;
     }
     const modal='dialog[open],[aria-modal="true"],[role="dialog"],[role="alertdialog"]';
+    // X exposes the inline volume slider as a dialog. It leaves the timeline
+    // interactive, so keep reading it while the player controls are open.
+    function volumePanel(panel,list) {
+        if (!panel.matches('[role="dialog"]') || panel.matches('dialog,[aria-modal="true"]') ||
+            !panel.querySelector('[role="slider"],input[type="range"]') ||
+            panel.querySelector('video,button,[role="button"],textarea,input:not([type="range"]),[contenteditable="true"]')) return false;
+        const post=panel.closest('[role="article"]');
+        return !!(post && list.contains(post) && post.querySelector('video'));
+    }
     function context() {
         if (location.origin!=='https://x.com' || !/^\/home\/?$/.test(location.pathname) || window.top!==window.self) return null;
-        if (Array.from(document.querySelectorAll(modal)).some(visible)) return null;
         const tabs=Array.from(document.querySelectorAll('main [role="tab"][aria-selected="true"]')).filter(visible);
         if (tabs.length!==1) return null;
         const tab=tabs[0];
@@ -38,6 +46,9 @@ function xReader(owned) {
             .filter(list=>!list.closest('aside,form,article,[role="article"],[role="complementary"]') && visible(list));
         if (lists.length!==1) return null;
         const list=lists[0];
+        for (const panel of document.querySelectorAll(modal)) {
+            if (visible(panel) && !volumePanel(panel,list)) return null;
+        }
         const hint=list.parentElement.getAttribute('data-cpft-timeline');
         if (hint && !/^urt:home:following(:|$)/.test(hint)) return null;
         if (list.closest('[aria-busy="true"]')) return null;
